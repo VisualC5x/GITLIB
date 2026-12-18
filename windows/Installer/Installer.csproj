@@ -14,7 +14,7 @@
     <Version>2.1.0</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Product>GITLIB</Product>
-    <Company>GITLIB</Company>
+    <Company>VisualC5</Company>
     <Description>GITLIB Setup</Description>
     <DebugType>none</DebugType>
   </PropertyGroup>

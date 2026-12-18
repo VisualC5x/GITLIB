@@ -14,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>2.1.0</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
-    <Company>GITLIB</Company>
+    <Company>VisualC5</Company>
     <Product>GITLIB</Product>
     <Description>GITLIB</Description>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

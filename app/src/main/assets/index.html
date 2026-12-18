@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -14,7 +14,7 @@
   --sans:-apple-system,"Segoe UI",system-ui,Roboto,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);overflow:hidden;-webkit-user-select:none;user-select:none}
+html,body{direction:ltr;unicode-bidi:isolate;margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);overflow:hidden;-webkit-user-select:none;user-select:none}
 input,textarea{-webkit-user-select:text;user-select:text}
 #app{display:flex;flex-direction:column;height:100%}
 .ic{flex:none;display:block}
@@ -246,7 +246,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 .notes ul{margin:4px 0;padding-left:18px}
 .notes p{margin:4px 0}
 .more{width:100%;margin-top:4px}
-.ar{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border2)}
+.ar{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border2);flex-wrap:nowrap}
 .ar:first-child{border-top:0}
 .ar .tx{flex:1;min-width:0}.ar .tx b{display:block;font:500 12.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ar .tx small{color:var(--muted);font-size:11.5px}
@@ -311,7 +311,7 @@ body.desk .rc .acts,body.desk .mg .acts{margin-top:12px}
 .page.static,.page.static>*{animation:none!important}
 </style>
 </head>
-<body>
+<body dir="ltr" style="direction:ltr">
 <div id="splash"><div class="sbg"></div><div class="lw">
 <svg viewBox="-14 -14 52 52" id="spsvg"><defs>
 <clipPath id="spclip"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></clipPath>
@@ -322,10 +322,10 @@ body.desk .rc .acts,body.desk .mg .acts{margin-top:12px}
 </defs>
 <g transform="rotate(-14 12 12)">
 <g id="spA">
-<rect x="0" y="0" width="11.35" height="11.35" rx="1.2" fill="#F25022" opacity="0" filter="url(#sf0)"/>
-<rect x="12.65" y="0" width="11.35" height="11.35" rx="1.2" fill="#7FBA00" opacity="0" filter="url(#sf1)"/>
-<rect x="0" y="12.65" width="11.35" height="11.35" rx="1.2" fill="#00A4EF" opacity="0" filter="url(#sf2)"/>
-<rect x="12.65" y="12.65" width="11.35" height="11.35" rx="1.2" fill="#FFB900" opacity="0" filter="url(#sf3)"/>
+<path d="M12,12 L-5,12 A17,17 0 0,1 12,-5 Z" fill="#F25022" opacity="0" filter="url(#sf0)"/>
+<path d="M12,12 L12,-5 A17,17 0 0,1 29,12 Z" fill="#7FBA00" opacity="0" filter="url(#sf1)"/>
+<path d="M12,12 L12,29 A17,17 0 0,1 -5,12 Z" fill="#00A4EF" opacity="0" filter="url(#sf2)"/>
+<path d="M12,12 L29,12 A17,17 0 0,1 12,29 Z" fill="#FFB900" opacity="0" filter="url(#sf3)"/>
 </g>
 <g id="spB" clip-path="url(#spclip)" opacity="0">
 <rect x="-3" y="-3" width="14.35" height="14.35" fill="#F25022"/><rect x="12.65" y="-3" width="14.35" height="14.35" fill="#7FBA00"/>
@@ -815,11 +815,11 @@ function dlBox(key,url,name,accept){
   if(url)DLM[key]={url,name,accept};const m=DLM[key]||{},d=DL[key];let h;
   const go=`<button class="btn sm blue" data-dlgo="${key}">${ic('down',14)}${d&&d.state==='fail'?'Retry':'Download'}</button>`;
   if(!d||d.state==='fail')h=go;
-  else if(d.state==='run')h=`<div class="prog" style="width:80px;margin:0"><i style="width:${Math.max(d.pct,5)}%"></i></div><span class="hint" style="margin:0">${d.pct>=0?d.pct+'%':'…'}</span>`;
+  else if(d.state==='run')h=`<div class="prog" style="width:62px;flex:none;margin:0"><i style="width:${Math.max(d.pct,5)}%"></i></div><span class="hint" style="margin:0;width:30px;text-align:right">${d.pct>=0?d.pct+'%':'…'}</span>`;
   else if(/\.apk$/i.test(m.name||'')&&PLAT==='android')h=`<button class="btn sm pri" data-inst="${esc(d.uri)}">${ic('check',14)}Install</button>`;
   else if(PLAT==='windows')h=(/\.exe$/i.test(m.name||'')?`<button class="btn sm pri" data-runexe="${esc(d.uri)}">${ic('play',14)}Run</button>`:'')+`<button class="btn sm" data-show="${esc(d.uri)}">${ic('folder',14)}Show</button>`;
   else h=`<span class="badge g">saved</span>`;
-  return `<span class="dlbox" data-key="${key}" style="display:flex;gap:6px;align-items:center;flex:none">${h}</span>`;
+  return `<span class="dlbox" data-key="${key}" style="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex:none;min-width:92px">${h}</span>`;
 }
 function updDl(key){const m=DLM[key];if(!m)return;document.querySelectorAll(`.dlbox[data-key="${key}"]`).forEach(el=>el.outerHTML=dlBox(key))}
 function startDl(key,url,name,accept,auto){DL[key]={pct:0,state:'run',auto};DLM[key]={url,name,accept};updDl(key);Ab('download',key,url,tok(),name,accept||'')}
@@ -1082,7 +1082,7 @@ function vSettings(){
   C.look=`<div class="card"><h3>${ic('palette',15)}Appearance</h3>
    <div class="fld"><div class="lbl">Accent color</div><div class="sw-colors">${cols.map(c=>`<i data-c="${c}" class="${S.s.accent===c?'on':''}" style="background:${c}"></i>`).join('')}</div></div>
    ${tog('anim','Animations','Turn off for a calmer interface')}</div>`;
-  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''}. Tokens are stored only on this device and sent only to api.github.com.</div>
+  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''} · by VisualC5. Tokens are stored only on this device and sent only to api.github.com.</div>
    <button class="btn danger big" style="margin-top:12px" id="wipe">${ic('trash',16)}Erase all app data</button></div>`;
   if(!isDesk())return SETCATS.map(c=>C[c[0]]).join('');
   return `<div class="setwrap span2"><div class="setnav">${SETCATS.map(c=>`<button data-sc="${c[0]}" class="${SETCAT===c[0]?'on':''}">${ic(c[2],17)}${c[1]}</button>`).join('')}</div><div class="setbody">${C[SETCAT]}</div></div>`;
@@ -1182,28 +1182,29 @@ setInterval(tick,6000);
 loadPerms();
 
 
-/* ---------- splash (2.0 s, one clock): tiles fly in & snap together -> cat forms -> only the cat pulses ---------- */
+/* ---------- splash (2.0 s, one clock): 4 round pieces fly in -> form the circle -> cat appears -> one white pulse on the cat -> fade into the app ---------- */
 function runSplash(){
   const sp=$('#splash'),app=$('#app');if(!sp){app&&app.classList.remove('pre');return}
   const cl=x=>Math.max(0,Math.min(1,x)),eo=t=>1-Math.pow(1-t,3),eio=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-  const bk=t=>{const c=1.9,d=c+1;return 1+d*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
-  const A=[...sp.querySelectorAll('#spA rect')],F=[...sp.querySelectorAll('feGaussianBlur')],B=$('#spB'),O=$('#spo'),T=$('#sptx'),LW=sp.querySelector('.lw');
+  const bk=t=>{const c=1.7,d=c+1;return 1+d*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
+  const A=[...sp.querySelectorAll('#spA path')],F=[...sp.querySelectorAll('feGaussianBlur')],B=$('#spB'),O=$('#spo'),T=$('#sptx'),LW=sp.querySelector('.lw');
   const from=[[-40,-40],[40,-40],[-40,40],[40,40]];
   const t0=performance.now();let done=false;
   const end=()=>{if(done)return;done=true;sp.remove();app.classList.remove('pre');app.style.opacity=''};
   (function frame(now){
     const t=now-t0;
-    // 1) the four tiles slide in and snap together (small overshoot = they "click")
-    A.forEach((r,i)=>{const p=cl((t-i*60)/620),m=bk(p);r.setAttribute('transform',`translate(${(from[i][0]*(1-m)).toFixed(2)} ${(from[i][1]*(1-m)).toFixed(2)})`);r.setAttribute('opacity',eo(cl(p*2.2)).toFixed(3));F[i].setAttribute('stdDeviation',((1-eo(p))*4.2).toFixed(2))});
-    // 2) once joined, the tiles take the cat shape
+    // 1) the four round pieces fly in from the corners and settle into the full circle (tiny overshoot = they "click")
+    A.forEach((r,i)=>{const p=cl((t-i*60)/600),m=bk(p);r.setAttribute('transform',`translate(${(from[i][0]*(1-m)).toFixed(2)} ${(from[i][1]*(1-m)).toFixed(2)})`);r.setAttribute('opacity',eo(cl(p*2.2)).toFixed(3));F[i].setAttribute('stdDeviation',((1-eo(p))*4.2).toFixed(2))});
+    // 2) once the circle is whole, it resolves into the cat
     const q=eio(cl((t-740)/300));B.setAttribute('opacity',q.toFixed(3));$('#spA').setAttribute('opacity',(1-q).toFixed(3));
-    // 3) only the cat pulses (two beats: scale + brightness, nothing else around it)
-    const u=cl((t-1000)/720),pw=Math.pow(Math.sin(u*Math.PI*2),2)*(u<1?1:0),s=1+.085*pw;
-    B.setAttribute('transform',`translate(12 12) scale(${s.toFixed(4)}) translate(-12 -12)`);
-    O.setAttribute('fill','#fff');O.setAttribute('opacity',(.55*pw).toFixed(3));
-    const tt=eo(cl((t-1000)/500));
+    // 3) a single white pulse, only on the cat shape
+    const pu=cl((t-1040)/640),pw=Math.sin(cl(pu)*Math.PI)*(pu<1?1:0),sc=1+.09*pw;
+    B.setAttribute('transform',`translate(12 12) scale(${sc.toFixed(4)}) translate(-12 -12)`);
+    O.setAttribute('fill','#fff');O.setAttribute('opacity',(.6*pw).toFixed(3));
+    const tt=eo(cl((t-740)/420));
     T.style.opacity=tt.toFixed(3);T.style.transform=`translateY(${((1-tt)*14).toFixed(2)}px)`;T.style.filter=`blur(${((1-tt)*8).toFixed(2)}px)`;
-    const ex=eio(cl((t-1700)/300));
+    // 4) fade the splash away into the main screen
+    const ex=eio(cl((t-1680)/320));
     sp.style.opacity=(1-ex).toFixed(3);app.style.opacity=ex.toFixed(3);
     if(t<2000)requestAnimationFrame(frame);else end();
   })(t0);
