@@ -39,7 +39,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 @keyframes tabin{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}
 
 /* view */
-#view{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 14px 22px;-webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+#view{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 14px 22px;-webkit-overflow-scrolling:touch;}
 #view>.page{animation:pagein .32s cubic-bezier(.2,.8,.2,1)}
 .noanim *{animation:none!important;transition:none!important}
 @keyframes pagein{from{opacity:0;transform:translateX(var(--dx,18px))}to{opacity:1;transform:none}}
@@ -189,6 +189,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 .logbox .e{color:var(--red)}.logbox .w{color:var(--amber)}.logbox .g{color:var(--accent);font-weight:700}.logbox .c{color:var(--green)}
 .rl2{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border2)}
 .rl2 b{flex:1;min-width:0;font:500 12.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jump{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:linear-gradient(180deg,var(--accent),var(--accent2));color:#fff;border-radius:20px;padding:8px 16px;font:600 12.5px var(--sans);box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.25s;z-index:9}
+#jump.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -204,6 +206,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 <div id="shade"></div>
 <div id="sheet"><div class="grip"></div><div class="hd" id="sh-hd"></div><div class="bd" id="sh-bd"></div></div>
 <div id="toast"></div>
+<button id="jump"></button>
 <script src="jszip.min.js"></script>
 <script>
 "use strict";
@@ -316,8 +319,13 @@ const TAGS={new:'NEW',rep:'REPLACED',del:'REMOVED',info:'INFO',warn:'WARN',err:'
 function L(tag,text,meta){
   const e={t:clock(),tag,text,meta};
   const run=RUN||LAST;if(run)run.logs.push(e);
-  const box=$('#log');if(box&&TAB==='activity'){if(box.querySelector('.empty'))box.innerHTML='';box.insertAdjacentHTML('beforeend',lineHtml(e));const v=$('#view');v.scrollTop=v.scrollHeight}
+  const box=$('#log');if(box&&TAB==='activity'){const v=$('#view'),bot=v.scrollTop+v.clientHeight>=v.scrollHeight-80;if(box.querySelector('.empty'))box.innerHTML='';box.insertAdjacentHTML('beforeend',lineHtml(e));if(bot)v.scrollTop=v.scrollHeight;else if(['new','rep','del'].includes(e.tag)){JUMP++;showJump()}}
 }
+let JUMP=0;
+function showJump(){const j=$('#jump');j.textContent='↓ '+JUMP+' new file'+(JUMP>1?'s':'');j.classList.add('on')}
+function hideJump(){JUMP=0;const j=$('#jump');if(j)j.classList.remove('on')}
+$('#jump').onclick=()=>{const v=$('#view');v.scrollTo({top:v.scrollHeight,behavior:'smooth'});hideJump()};
+$('#view').addEventListener('scroll',()=>{const v=$('#view');if(JUMP&&v.scrollTop+v.clientHeight>=v.scrollHeight-60)hideJump()});
 function lineHtml(e){
   let txt=esc(e.text);
   if(e.tag==='ok'&&e.meta&&e.meta.url)txt+=` <a data-url="${esc(e.meta.url)}">view commit</a>`;
@@ -349,7 +357,7 @@ function setProgress(){
   const c=$('#pcount');if(c)c.textContent=`${RUN.done}/${RUN.total} files`;
   ['n','r','d'].forEach(k=>{const el=$('#c-'+k);if(el)el.textContent=RUN[k]});
   updStatus();
-  const now=Date.now();if(S.s.keepAlive&&now-(RUN.lastP||0)>500){RUN.lastP=now;Ab('progress','Pushing to '+RUN.job.owner+'/'+RUN.job.repo,`${RUN.done}/${RUN.total} files · ${RUN.n} new · ${RUN.r} replaced`,p)}
+  const now=Date.now();if(S.s.keepAlive&&!RUN.job.dry&&now-(RUN.lastP||0)>500){RUN.lastP=now;Ab('progress','Pushing to '+RUN.job.owner+'/'+RUN.job.repo,`${RUN.done}/${RUN.total} files · ${RUN.n} new · ${RUN.r} replaced`,p)}
 }
 window.cancelPush=()=>{if(!RUN&&WATCH){endWatch();toast('Stopped watching the build');return}if(RUN&&!RUN.committing){RUN.cancelled=true;RUN.ac.abort();toast('Cancelling…')}else if(RUN)toast('Finalizing commit, too late to cancel')};
 
@@ -359,7 +367,7 @@ async function runPush(job){
   const ac=new AbortController(),sg=ac.signal;
   RUN={job,ac,logs:[],n:0,r:0,d:0,done:0,total:0,pct:0,state:'running',start:Date.now(),changed:[]};
   LAST=null;go('activity');updStatus();
-  if(S.s.keepAlive)Ab('startKeepAlive','Pushing to '+job.owner+'/'+job.repo,'Preparing…');
+  if(S.s.keepAlive&&!job.dry)Ab('startKeepAlive','Pushing to '+job.owner+'/'+job.repo,'Preparing…');
   const {owner:o,repo:r}=job;let branch=job.branch,commitUrl='',msg=job.message||S.s.message;
   const MAX=S.s.maxMB*1048576;
   try{
@@ -369,10 +377,11 @@ async function runPush(job){
     files.forEach(f=>f.rp=P+f.path);
     if(!files.length)throw new Error('No files found in the source');
     RUN.total=files.length;L('info',`${files.length} files found, comparing with ${o}/${r}`);
-    let info;
+    let info,dryEmpty=false;
     try{info=await api(`/repos/${o}/${r}`,{signal:sg})}
     catch(e){
-      if(e.status===404&&S.s.autoCreate){L('info','Repository not found, creating '+o+'/'+r);
+      if(e.status===404&&job.dry){info={default_branch:S.s.branch};dryEmpty=true;L('info','Repository not found. Preview treats every file as new.')}
+      else if(e.status===404&&S.s.autoCreate){L('info','Repository not found, creating '+o+'/'+r);
         info=await api(o===A.login?'/user/repos':`/orgs/${o}/repos`,{method:'POST',body:{name:r,private:S.s.privateRepo},signal:sg});L('new','Repository created')}
       else if(e.status===404)throw new Error('Repository not found, or the token has no access. Turn on "Create repo if missing" in Settings to create it.');
       else throw e}
@@ -381,7 +390,8 @@ async function runPush(job){
     const getRef=async b=>{try{return(await api(refUrl(b),{signal:sg})).object.sha}catch(e){if(e.status===404||e.status===409)return null;throw e}};
     let head=await getRef(branch);
     const skipFirst=new Set();
-    if(!head){
+    if(!head&&job.dry){dryEmpty=true}
+    else if(!head){
       const dh=await getRef(info.default_branch);
       if(!dh){
         const f=files[0];L('info','Repository is empty, creating the first commit');
@@ -394,10 +404,13 @@ async function runPush(job){
         L('info',`Branch "${branch}" does not exist, creating it from ${info.default_branch}`);
         await api(`/repos/${o}/${r}/git/refs`,{method:'POST',body:{ref:'refs/heads/'+branch,sha:dh},signal:sg});head=dh}
     }
-    const cm=await api(`/repos/${o}/${r}/git/commits/${head}`,{signal:sg});
-    const tr=await api(`/repos/${o}/${r}/git/trees/${cm.tree.sha}?recursive=1`,{signal:sg});
-    const ex=new Map(tr.tree.filter(t=>t.type==='blob').map(t=>[t.path,t]));
-    if(tr.truncated)L('warn','Repository is very large, comparison may be incomplete');
+    let cm={tree:{sha:null}},ex=new Map();
+    if(!dryEmpty){
+      cm=await api(`/repos/${o}/${r}/git/commits/${head}`,{signal:sg});
+      const tr=await api(`/repos/${o}/${r}/git/trees/${cm.tree.sha}?recursive=1`,{signal:sg});
+      ex=new Map(tr.tree.filter(t=>t.type==='blob').map(t=>[t.path,t]));
+      if(tr.truncated)L('warn','Repository is very large, comparison may be incomplete');
+    }
     const ents=[],seen=new Set();let idx=0,skipped=0;
     const worker=async()=>{
       while(idx<files.length){
@@ -409,7 +422,7 @@ async function runPush(job){
           if(d.length>MAX){L('warn','Skipped (over size limit): '+f.rp);continue}
           const sha=await blobSha(d),e=ex.get(f.rp);
           if(e&&e.sha===sha){skipped++;continue}
-          const res=await api(`/repos/${o}/${r}/git/blobs`,{method:'POST',body:{content:await toB64(d),encoding:'base64'},signal:sg});
+          const res=job.dry?{sha}:await api(`/repos/${o}/${r}/git/blobs`,{method:'POST',body:{content:await toB64(d),encoding:'base64'},signal:sg});
           ents.push({path:f.rp,mode:e?e.mode:'100644',type:'blob',sha:res.sha});
           if(e){RUN.r++;RUN.changed.push({t:'rep',p:f.rp})}else{RUN.n++;RUN.changed.push({t:'new',p:f.rp})}
           L(e?'rep':'new',f.rp,{size:fmtSize(d.length)});
@@ -422,6 +435,7 @@ async function runPush(job){
       const ig=new Set(S.s.ignore.split(',').map(x=>x.trim()).filter(Boolean));
       for(const[p,e]of ex){if((!P||p.startsWith(P))&&!seen.has(p)&&!p.split('/').some(s=>ig.has(s))){ents.push({path:p,mode:e.mode,type:'blob',sha:null});RUN.d++;RUN.changed.push({t:'del',p});L('del',p)}}
     }
+    if(job.dry){L('info','Preview only. Nothing was uploaded. '+RUN.n+' new, '+RUN.r+' replaced'+(RUN.d?', '+RUN.d+' removed':'')+'.');if(!RUN.n&&!RUN.r&&!RUN.d)L('ok','Already up to date. Nothing would change.');return finish('preview')}
     if(!ents.length){
       if(!RUN.n){L('ok','Already up to date. Nothing changed.');return finish('nochange')}
       commitUrl=`https://github.com/${o}/${r}/tree/${encodeURI(branch)}`;L('ok','Repository created with initial commit',{url:commitUrl});return finish('ok')
@@ -443,6 +457,7 @@ async function runPush(job){
   }
   function finish(state,err){
     const R=RUN;R.state=state;R.end=Date.now();
+    if(state==='preview'){LAST=R;RUN=null;Ab('stopKeepAlive');toast('Preview ready','ok');updStatus();if(TAB==='activity'||TAB==='push')render(true);return}
     const rec={id:Date.now(),t:Date.now(),owner:o,repo:r,branch:branch||job.branch||'',message:msg,subdir:job.subdir||'',source:job.source,status:state,n:R.n,r:R.r,d:R.d,url:commitUrl,err:err||'',files:R.changed.slice(0,200),account:A.id};
     S.recents.unshift(rec);S.recents=S.recents.slice(0,S.s.recentLimit);save();
     LAST=R;RUN=null;Ab('stopKeepAlive');
@@ -462,7 +477,7 @@ async function runPush(job){
 function updStatus(){
   const A=acct(),f=S.form,p=parseRepo(f.repo);
   $('#st-l').innerHTML=`<span>${ic('branch',13)}${esc(f.branch||S.s.branch)}</span><span>${ic('user',13)}${A?esc(A.login):'no account'}</span>`;
-  $('#st-r').textContent=RUN?(RUN.committing?'committing…':`pushing ${RUN.pct}%`):LAST?({ok:'pushed',nochange:'up to date',cancel:'cancelled',fail:'failed'})[LAST.state]:'idle';
+  $('#st-r').textContent=RUN?(RUN.committing?'committing…':`pushing ${RUN.pct}%`):LAST?({ok:'pushed',nochange:'up to date',cancel:'cancelled',fail:'failed',preview:'preview ready'})[LAST.state]:'idle';
   $('#crumb').textContent=RUN?`${RUN.job.owner}/${RUN.job.repo}`:(p?`${p.owner}/${p.repo}`:'ready');
   $('#dot').className='dot '+(RUN?'run':LAST?(LAST.state==='fail'?'err':LAST.state==='ok'?'ok':''):'');
   const tab=TABS.find(t=>t[0]===TAB);$('#etabin').innerHTML=ic(tab[2],14)+tab[3];
@@ -473,6 +488,7 @@ function renderNav(){
 }
 function go(t){const dir=TABS.findIndex(x=>x[0]===t)-TABS.findIndex(x=>x[0]===TAB);TAB=t;$('#view').style.setProperty('--dx',(dir<0?-18:18)+'px');render(true);$('#view').scrollTop=0}
 function render(){
+  if(TAB!=='activity')hideJump();
   renderNav();updStatus();
   const v=$('#view'),keep=v.scrollTop;
   const html=({push:vPush,actions:vActions,activity:vActivity,recent:vRecent,settings:vSettings})[TAB]();
@@ -502,6 +518,7 @@ function vPush(){
     <div class="src"><button class="srcb ${src&&src.kind==='zip'?'on':''}" id="pzip">${ic('zip',30)}<b>ZIP file</b></button><button class="srcb ${src&&src.kind==='folder'?'on':''}" id="pdir">${ic('folder',30)}<b>Folder</b></button></div>
     ${src?`<div class="picked">${ic(src.kind==='zip'?'zip':'folder',16)}<b>${esc(src.name)}</b><button id="clrsrc">${ic('x',16)}</button></div>`:`<div class="hint">Pick a ZIP or a whole folder. Only changed files get uploaded.</div>`}
   </div>
+  <button class="btn big" id="prev" style="margin-bottom:10px" ${RUN?'disabled':''}>${ic('eye',18)}Preview changes</button>
   <button class="btn pri big ${RUN?'':'shine'}" id="go" ${RUN?'disabled':''}>${ic('push',20)}${RUN?'Push running…':'Push to GitHub'}</button>`;
 }
 function bPush(){
@@ -511,16 +528,16 @@ function bPush(){
   $('#swacc').onclick=switchSheet;$('#browse').onclick=repoSheet;
   $('#pzip').onclick=()=>{PICK_CB=pickDone;Ab('pickZip')};$('#pdir').onclick=()=>{PICK_CB=pickDone;Ab('pickFolder')};
   const c=$('#clrsrc');if(c)c.onclick=()=>{S.form.source=null;save();render()};
-  $('#go').onclick=startFromForm;brDebounce(true);
+  $('#go').onclick=()=>startFromForm(false);$('#prev').onclick=()=>startFromForm(true);brDebounce(true);
 }
 function pickDone(s){if(!s)return;S.form.source=s;save();render()}
 window.onPicked=s=>{const cb=PICK_CB;PICK_CB=null;cb&&cb(s)};
-function startFromForm(){
+function startFromForm(dry){
   const f=S.form,p=parseRepo(f.repo);
   if(!p)return toast('Enter a repo link or owner/name','err');
   if(!f.source)return toast('Pick a ZIP or folder first','err');
-  const job={owner:p.owner,repo:p.repo,branch:f.branch||p.branch||'',message:f.message,subdir:f.subdir,source:f.source};
-  if(S.s.confirmPush)openSheet('Confirm push','push',`<div class="hint" style="margin-bottom:14px">Push <b>${esc(f.source.name)}</b> to <b>${esc(p.owner)}/${esc(p.repo)}</b> (${esc(job.branch||'default branch')})?</div><button class="btn pri big" id="cf">Push now</button>`,b=>$('#cf',b).onclick=()=>{closeSheet();runPush(job)});
+  const job={owner:p.owner,repo:p.repo,branch:f.branch||p.branch||'',message:f.message,subdir:f.subdir,source:f.source,dry:!!dry};
+  if(S.s.confirmPush&&!dry)openSheet('Confirm push','push',`<div class="hint" style="margin-bottom:14px">Push <b>${esc(f.source.name)}</b> to <b>${esc(p.owner)}/${esc(p.repo)}</b> (${esc(job.branch||'default branch')})?</div><button class="btn pri big" id="cf">Push now</button>`,b=>$('#cf',b).onclick=()=>{closeSheet();runPush(job)});
   else runPush(job);
 }
 let brT;
@@ -553,14 +570,14 @@ function switchSheet(){
 function vActivity(){
   const R=RUN||LAST;
   if(!R)return `<div class="empty">${ic('term',54)}<div>No push yet.<br>Start one from the Push tab.</div></div><div id="log" style="display:none"></div>`;
-  const st=R.state,pct=st==='running'?R.pct:100,cls=st==='ok'||st==='nochange'?'done':st==='fail'||st==='cancel'?'fail':'';
+  const st=R.state,pct=st==='running'?R.pct:100,cls=st==='ok'||st==='nochange'||st==='preview'?'done':st==='fail'||st==='cancel'?'fail':'';
   return `<div class="card"><div class="top" style="display:flex;align-items:center;gap:8px"><b style="font:600 13.5px var(--mono);flex:1;overflow:hidden;text-overflow:ellipsis">${esc(R.job.owner)}/${esc(R.job.repo)}</b><span class="badge ${st==='ok'?'g':''}" id="pstate">${st==='running'?'running':st==='nochange'?'up to date':st}</span></div>
    <div class="prog ${cls}"><i id="pbar" style="width:${pct}%"></i></div>
    <div class="stats"><span class="tag new">NEW <span id="c-n">${R.n}</span></span><span class="tag rep">REPLACED <span id="c-r">${R.r}</span></span>${S.s.deleteRemoved?`<span class="tag del">REMOVED <span id="c-d">${R.d}</span></span>`:''}<span class="hint" id="pcount" style="margin:0 0 0 auto;align-self:center">${R.done}/${R.total} files</span></div>
-   ${st==='running'?`<button class="btn danger big" style="margin-top:12px" id="cancel">${ic('stop',16)}Cancel push</button>`:''}</div>
+   ${st==='running'?`<button class="btn danger big" style="margin-top:12px" id="cancel">${ic('stop',16)}Cancel push</button>`:''}${st==='preview'&&(R.n+R.r+R.d)?`<div class="hint" style="margin-top:10px">These files will be uploaded. Nothing has been pushed yet.</div><button class="btn pri big" style="margin-top:8px" id="dopush">${ic('push',18)}Push these changes</button>`:''}</div>
    <div id="log">${R.logs.map(lineHtml).join('')||'<div class="empty">Waiting…</div>'}</div>`;
 }
-function bActivity(){const c=$('#cancel');if(c)c.onclick=()=>window.cancelPush()}
+function bActivity(){const c=$('#cancel');if(c)c.onclick=()=>window.cancelPush();const d=$('#dopush');if(d)d.onclick=()=>runPush(Object.assign({},LAST.job,{dry:false}))}
 
 /* RECENT */
 function vRecent(){
