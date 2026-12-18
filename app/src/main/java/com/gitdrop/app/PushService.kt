@@ -7,6 +7,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.core.app.NotificationCompat
 
 const val CH_DONE = "gd_done"
@@ -37,7 +39,7 @@ class PushService : Service() {
             }
         }
         ensureChannels(this)
-        val title = i?.getStringExtra("title") ?: "GitDrop"
+        val title = i?.getStringExtra("title") ?: "GITLIB"
         val text = i?.getStringExtra("text") ?: "Pushing…"
         val pct = i?.getIntExtra("pct", -1) ?: -1
 
@@ -50,6 +52,8 @@ class PushService : Service() {
         )
         val b = NotificationCompat.Builder(this, CH_PROG)
             .setSmallIcon(R.drawable.ic_stat)
+            .setLargeIcon(largeIcon(this))
+            .setColor(0xFF8B949E.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
@@ -64,7 +68,7 @@ class PushService : Service() {
 
         if (wl == null) {
             wl = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gitdrop:push").also { it.acquire(30 * 60 * 1000L) }
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gitlib:push").also { it.acquire(30 * 60 * 1000L) }
         }
         return START_NOT_STICKY
     }
@@ -74,3 +78,10 @@ class PushService : Service() {
         super.onDestroy()
     }
 }
+
+/** Gray 4-block logo shown big inside the notification. */
+fun largeIcon(c: Context): Bitmap? = try {
+    val d = androidx.core.content.ContextCompat.getDrawable(c, R.drawable.ic_notif_large)!!
+    val b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+    val cv = Canvas(b); d.setBounds(0, 0, 192, 192); d.draw(cv); b
+} catch (e: Exception) { null }

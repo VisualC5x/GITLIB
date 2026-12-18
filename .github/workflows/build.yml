@@ -1,15 +1,20 @@
-name: Build APK
+name: Build & Release
 
 on:
   push:
     branches: [main, master]
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,23 +28,99 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Read version
+        id: v
+        run: |
+          echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+          echo "code=$((100 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"
+
+      - name: Tell the app where to look for updates
+        run: echo 'window.CFG={repo:"${{ github.repository }}",version:"${{ steps.v.outputs.version }}"};' > app/src/main/assets/config.js
+
       - name: Make sure a signing key exists
         run: |
           if [ ! -f gitdrop.keystore ]; then
             keytool -genkeypair -keystore gitdrop.keystore -alias gitdrop -keyalg RSA -keysize 2048 \
-              -validity 36500 -storepass gitdrop123 -keypass gitdrop123 -dname "CN=GitDrop, O=GitDrop, C=US"
+              -validity 36500 -storepass gitdrop123 -keypass gitdrop123 -dname "CN=GITLIB, O=GITLIB, C=US"
           fi
 
       - name: Build release APK
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace -PappVersionName=${{ steps.v.outputs.version }} -PappVersionCode=${{ steps.v.outputs.code }}
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/app-release.apk GitDrop.apk
+        run: cp app/build/outputs/apk/release/app-release.apk GITLIB.apk
 
-      - name: Publish APK to Releases
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GITLIB-android
+          path: GITLIB.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: v
+        shell: bash
+        run: echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Tell the app where to look for updates
+        shell: bash
+        run: echo 'window.CFG={repo:"${{ github.repository }}",version:"${{ steps.v.outputs.version }}"};' > app/src/main/assets/config.js
+
+      - name: Build the Windows app
+        shell: pwsh
+        run: dotnet build windows/GITLIB/GITLIB.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/app
+
+      - name: Pack the app into the installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path out/app/GITLIB.exe)) { throw "GITLIB.exe was not built" }
+          Compress-Archive -Path out/app/* -DestinationPath windows/Installer/payload.zip -Force
+          dotnet build windows/Installer/Installer.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/setup
+          Copy-Item out/setup/GITLIB-Setup.exe GITLIB-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GITLIB-windows
+          path: GITLIB-Setup.exe
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write release notes from version.json
+        run: |
+          V=$(jq -r .version version.json)
+          {
+            echo "## GITLIB $V"
+            echo
+            echo "### Added"
+            jq -r '.added[] | "- " + .' version.json
+            echo
+            echo "### Bugs fixed"
+            if [ "$(jq '.fixed | length' version.json)" -gt 0 ]; then jq -r '.fixed[] | "- " + .' version.json; else echo "- Nothing in this release"; fi
+            echo
+            echo "### Files"
+            for f in dist/*; do echo "- \`$(basename "$f")\`"; done
+            echo
+            echo "Build #${{ github.run_number }} · commit ${GITHUB_SHA::7}"
+          } > notes.md
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: GitDrop build ${{ github.run_number }}
-          files: GitDrop.apk
+          tag_name: v${{ env.VERSION }}
+          name: GITLIB ${{ env.VERSION }}
+          body_path: notes.md
+          files: dist/*
           make_latest: true

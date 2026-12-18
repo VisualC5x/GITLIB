@@ -133,7 +133,7 @@ class MainActivity : Activity() {
             val c = URL(u).openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = 20000; c.readTimeout = 60000
-            c.setRequestProperty("User-Agent", "GitDrop")
+            c.setRequestProperty("User-Agent", "GITLIB")
             if (!tok.isNullOrEmpty()) c.setRequestProperty("Authorization", "Bearer $tok")
             c.setRequestProperty("Accept", if (acc.isNullOrEmpty()) "application/vnd.github+json" else acc)
             val code = c.responseCode
@@ -221,6 +221,8 @@ class MainActivity : Activity() {
             )
             val n = NotificationCompat.Builder(this@MainActivity, CH_DONE)
                 .setSmallIcon(R.drawable.ic_stat)
+                .setLargeIcon(largeIcon(this@MainActivity))
+                .setColor(0xFF8B949E.toInt())
                 .setContentTitle(title).setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setAutoCancel(true).setOngoing(false)
@@ -253,7 +255,7 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        /** Saves a release asset or artifact into Downloads/GitDrop. */
+        /** Saves a release asset or artifact into Downloads/GITLIB. */
         @JavascriptInterface
         fun download(key: String, url: String, token: String, name: String, accept: String) {
             Thread {
@@ -261,14 +263,14 @@ class MainActivity : Activity() {
                     val c = openFollow(url, token, accept)
                     if (c.responseCode >= 400) { dlFail(key, "HTTP ${c.responseCode}"); return@Thread }
                     val total = c.contentLengthLong
-                    val mime = if (name.endsWith(".apk", true)) "application/vnd.android.package-archive" else "application/zip"
+                    val mime = if (name.endsWith(".apk", true)) "application/vnd.android.package-archive" else (MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream")
                     val outUri: Uri
                     val out: java.io.OutputStream
                     if (Build.VERSION.SDK_INT >= 29) {
                         val cv = ContentValues().apply {
                             put(MediaStore.Downloads.DISPLAY_NAME, name)
                             put(MediaStore.Downloads.MIME_TYPE, mime)
-                            put(MediaStore.Downloads.RELATIVE_PATH, "Download/GitDrop")
+                            put(MediaStore.Downloads.RELATIVE_PATH, "Download/GITLIB")
                             put(MediaStore.Downloads.IS_PENDING, 1)
                         }
                         outUri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)!!
@@ -340,6 +342,9 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun version(): String = "1.1.0"
+        fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0" } catch (e: Exception) { "0" }
+
+        @JavascriptInterface
+        fun platform(): String = "android"
     }
 }

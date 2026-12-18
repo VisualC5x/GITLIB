@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#010409">
-<title>GitDrop</title>
+<title>GITLIB</title>
 <style>
 :root{
   --bg:#0d1117;--bg0:#010409;--panel:#161b22;--panel2:#1c2330;--border:#30363d;--border2:#21262d;
@@ -192,21 +192,163 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 #jump{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:linear-gradient(180deg,var(--accent),var(--accent2));color:#fff;border-radius:20px;padding:8px 16px;font:600 12.5px var(--sans);box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.25s;z-index:9}
 #jump.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ===== GITLIB v2 ===== */
+:root{--e:cubic-bezier(.22,.8,.24,1)}
+#app{flex-direction:row;transition:none}
+#app.pre{opacity:0}
+#main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
+#side{display:none}
+#title{padding:10px 14px;gap:12px;position:relative}
+#title .logo{width:42px;height:42px}
+#title .name{font-size:19px;font-weight:800;letter-spacing:.2px}
+#ptitle{display:none}
+#prof{margin-left:auto;display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:24px;border:1px solid var(--border);background:var(--panel);max-width:52%;transition:border .3s var(--e),background .3s var(--e),transform .15s}
+#prof:active{transform:scale(.96)}
+#prof .av{width:30px;height:30px}
+#prof span{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#prof svg{margin-left:6px}
+#prof.run{border-color:var(--accent)}
+#prof.run .av{animation:pulse 1.3s infinite}
+#wc{display:none}
+/* softer motion */
+@keyframes pagein{from{opacity:0}to{opacity:1}}
+@keyframes cardin{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+#view>.page{animation:pagein .4s ease both}
+.page>*{animation:cardin .5s var(--e) both}
+.page>*:nth-child(2){animation-delay:.04s}.page>*:nth-child(3){animation-delay:.08s}.page>*:nth-child(4){animation-delay:.12s}.page>*:nth-child(5){animation-delay:.16s}.page>*:nth-child(n+6){animation-delay:.2s}
+#sheet{transition:transform .42s var(--e)}
+#shade{transition:opacity .35s ease}
+#toast{transition:opacity .35s ease,transform .4s var(--e)}
+.btn{transition:transform .18s var(--e),background .3s ease,border .3s ease,opacity .3s ease}
+.card{transition:border-color .3s ease}
+.row.eq .btn{flex:1}
+.span2{grid-column:1/-1}
+/* segmented */
+.seg{display:flex;background:var(--bg0);border:1px solid var(--border);border-radius:11px;padding:3px;gap:3px;margin-bottom:12px}
+.seg button{flex:1;padding:8px 0;border-radius:8px;color:var(--muted);font-weight:600;font-size:13px;transition:background .3s ease,color .3s ease}
+.seg button.on{background:var(--panel2);color:var(--text);box-shadow:0 1px 5px rgba(0,0,0,.35)}
+/* update bar */
+#updbar{display:none;margin:10px 14px 0;padding:10px 12px;border:1px solid rgba(56,139,253,.5);background:linear-gradient(90deg,rgba(56,139,253,.2),rgba(56,139,253,.05));border-radius:11px;align-items:center;gap:10px;cursor:pointer}
+#updbar.on{display:flex;animation:cardin .5s var(--e)}
+#updbar b{font-size:13.5px}
+/* releases */
+.rl{position:relative;overflow:hidden}
+.rl::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c,var(--border))}
+.rl .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rl .top b{font:600 14px var(--mono);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rl .m{color:var(--muted);font-size:12px;margin:5px 0 8px}
+.rl details{border-top:1px solid var(--border2);padding:7px 0}
+.rl summary{cursor:pointer;font-size:12.5px;color:var(--muted);list-style:none;display:flex;align-items:center;gap:6px}
+.rl summary::-webkit-details-marker{display:none}
+.notes{font-size:13px;line-height:1.55;color:var(--text)}
+.notes h4{margin:10px 0 4px;font-size:13px;color:var(--accent)}
+.notes ul{margin:4px 0;padding-left:18px}
+.notes p{margin:4px 0}
+.more{width:100%;margin-top:4px}
+.ar{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border2)}
+.ar:first-child{border-top:0}
+.ar .tx{flex:1;min-width:0}.ar .tx b{display:block;font:500 12.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ar .tx small{color:var(--muted);font-size:11.5px}
+.mg .top{display:flex;align-items:center;gap:8px}
+.mg .top b{font:600 13.5px var(--mono);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg .m{color:var(--muted);font-size:12px;margin:6px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.setnav{display:none}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
+
+/* ===== splash ===== */
+#splash{position:fixed;inset:0;z-index:200;background:#010409;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;transition:none;gap:0}
+#splash .sbg{position:absolute;left:-10%;right:-10%;bottom:0;height:62%;background:radial-gradient(ellipse 62% 50% at 50% 100%,rgba(88,166,255,.42),rgba(88,166,255,.14) 48%,transparent 72%);animation:sbg 1.5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes sbg{0%{opacity:0;transform:translateY(45%)}100%{opacity:1;transform:translateY(0)}}
+#splash .lw{position:relative;width:200px;height:200px;will-change:transform}
+#splash .glow{position:absolute;inset:-40px;border-radius:50%;background:radial-gradient(circle,rgba(170,210,255,.8),rgba(80,150,255,.28) 46%,transparent 70%);opacity:0;will-change:opacity,transform}
+#splash svg{position:relative;width:100%;height:100%;overflow:visible}
+#splash .stx{position:relative;margin-top:28px;font-size:44px;font-weight:800;letter-spacing:.8px;color:#eaf2ff;opacity:0;will-change:opacity,transform,filter;font-family:var(--sans)}
+
+/* ===== desktop (Windows) layout ===== */
+body.desk #title{-webkit-app-region:drag;padding:6px 0 6px 22px;min-height:52px;border-bottom:1px solid var(--border2)}
+body.desk #title .logo,body.desk #title .name{display:none}
+body.desk #ptitle{display:block;font-size:17px;font-weight:700}
+body.desk #prof,body.desk #wc button,body.desk #updbar{-webkit-app-region:no-drag}
+body.desk #prof{margin-right:12px}
+body.desk #wc{display:flex;align-self:stretch}
+body.desk #wc button{width:46px;display:flex;align-items:center;justify-content:center;color:var(--muted);transition:background .2s,color .2s}
+body.desk #wc button:hover{background:var(--panel2);color:var(--text)}
+body.desk #wc button.cl:hover{background:#e5484d;color:#fff}
+body.desk #side{display:flex;flex-direction:column;width:236px;flex:none;background:var(--bg0);border-right:1px solid var(--border2);padding:16px 12px;gap:4px;-webkit-app-region:drag}
+body.desk #side button,body.desk #side a{-webkit-app-region:no-drag}
+.sbtop{display:flex;align-items:center;gap:12px;padding:4px 8px 18px}
+.sbtop .logo{width:46px;height:46px;flex:none}
+.sbtop b{font-size:18px;font-weight:800;letter-spacing:.2px}
+#side-nav{display:flex;flex-direction:column;gap:4px}
+#side-nav button{display:flex;align-items:center;gap:13px;padding:11px 13px;border-radius:10px;color:var(--muted);font-size:14px;font-weight:600;position:relative;text-align:left;transition:background .3s ease,color .3s ease}
+#side-nav button:hover{background:var(--panel)}
+#side-nav button.on{background:var(--panel2);color:var(--text)}
+#side-nav button.on::before{content:"";position:absolute;left:-12px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+#side-nav .bd{margin-left:auto;display:none;color:var(--accent);font-size:11px}
+#side .sbfoot{margin-top:auto;padding:10px 8px;color:var(--muted);font:11.5px var(--mono)}
+body.desk #nav{display:none}
+body.desk #view{padding:22px 32px 28px}
+body.desk .page{max-width:1080px;margin:0 auto}
+body.desk .page.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+body.desk .page.grid>.card{margin-bottom:0}
+body.desk #status{height:26px}
+body.desk #sheet{left:50%;right:auto;bottom:auto;top:50%;width:580px;max-width:92%;max-height:84%;border-radius:15px;border:1px solid var(--border);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;transition:transform .4s var(--e),opacity .3s ease;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+body.desk #sheet.on{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+body.desk #sheet .grip{display:none}
+body.desk #sheet .hd{padding-top:16px}
+body.desk #toast{bottom:44px}
+body.desk #jump{bottom:60px}
+body.desk .setwrap{display:grid;grid-template-columns:210px 1fr;gap:20px;align-items:start}
+body.desk .setnav{display:flex;flex-direction:column;gap:3px;position:sticky;top:0}
+body.desk .setnav button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;color:var(--muted);font-weight:600;font-size:13.5px;text-align:left;transition:background .3s ease,color .3s ease}
+body.desk .setnav button.on{background:var(--panel2);color:var(--text)}
+body.desk .setnav button:hover{background:var(--panel)}
+body.desk .setbody .card{margin-bottom:14px}
+body.desk .rc .acts,body.desk .mg .acts{margin-top:12px}
+
+.page.static,.page.static>*{animation:none!important}
 </style>
 </head>
 <body>
-<div id="splash"><div class="lg" id="splogo"></div><b>GitDrop</b></div>
-<div id="app">
-  <div id="title"><div class="logo" id="tlogo"></div><span class="name">GitDrop</span><span class="crumb"><i class="dot" id="dot"></i><span id="crumb">ready</span></span></div>
-  <div id="etab"><div class="t" id="etabin"></div></div>
-  <div id="view"></div>
-  <div id="status"><span id="st-l"></span><span class="r" id="st-r"></span></div>
-  <div id="nav"></div>
+<div id="splash"><div class="sbg"></div><div class="lw">
+<svg viewBox="-14 -14 52 52" id="spsvg"><defs>
+<clipPath id="spclip"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></clipPath>
+<filter id="sf0" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="0"/></filter>
+<filter id="sf1" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="0"/></filter>
+<filter id="sf2" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="0"/></filter>
+<filter id="sf3" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="0"/></filter>
+</defs>
+<g transform="rotate(-14 12 12)">
+<g id="spA">
+<rect x="0" y="0" width="11.35" height="11.35" rx="1.2" fill="#F25022" opacity="0" filter="url(#sf0)"/>
+<rect x="12.65" y="0" width="11.35" height="11.35" rx="1.2" fill="#7FBA00" opacity="0" filter="url(#sf1)"/>
+<rect x="0" y="12.65" width="11.35" height="11.35" rx="1.2" fill="#00A4EF" opacity="0" filter="url(#sf2)"/>
+<rect x="12.65" y="12.65" width="11.35" height="11.35" rx="1.2" fill="#FFB900" opacity="0" filter="url(#sf3)"/>
+</g>
+<g id="spB" clip-path="url(#spclip)" opacity="0">
+<rect x="-3" y="-3" width="14.35" height="14.35" fill="#F25022"/><rect x="12.65" y="-3" width="14.35" height="14.35" fill="#7FBA00"/>
+<rect x="-3" y="12.65" width="14.35" height="14.35" fill="#00A4EF"/><rect x="12.65" y="12.65" width="14.35" height="14.35" fill="#FFB900"/>
+<rect id="spo" x="-6" y="-6" width="36" height="36" fill="#3d8bfd" opacity="0"/>
+</g></g></svg></div>
+<div class="stx" id="sptx">GITLIB</div></div>
+<div id="app" class="pre">
+  <aside id="side"><div class="sbtop"><div class="logo" id="slogo"></div><b>GITLIB</b></div><div id="side-nav"></div><div class="sbfoot" id="sbver"></div></aside>
+  <div id="main">
+    <div id="title"><div class="logo" id="tlogo"></div><span class="name">GITLIB</span><span id="ptitle"></span><button id="prof"></button>
+      <div id="wc"><button id="w-min" title="Minimize"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></button><button id="w-max" title="Maximize"><svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button><button id="w-cl" class="cl" title="Close"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.2"/></svg></button></div></div>
+    <div id="updbar"></div>
+    <div id="view"></div>
+    <div id="status"><span id="st-l"></span><span class="r" id="st-r"></span></div>
+    <div id="nav"></div>
+  </div>
 </div>
 <div id="shade"></div>
 <div id="sheet"><div class="grip"></div><div class="hd" id="sh-hd"></div><div class="bd" id="sh-bd"></div></div>
 <div id="toast"></div>
 <button id="jump"></button>
+<script src="config.js"></script>
 <script src="jszip.min.js"></script>
 <script>
 "use strict";
@@ -248,6 +390,9 @@ const I={
  play:'<path d="M7 4l13 8-13 8z"/>',
  down:'<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 18v1a1 1 0 001 1h14a1 1 0 001-1v-1"/>',
  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>',
+ layers:'<path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+ tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/>',
 };
 const ic=(n,s=18)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n]||''}</svg>`;
 
@@ -257,14 +402,14 @@ const logo=()=>{const id='oc'+(++_lid);return `<svg viewBox="0 0 108 108" width=
 
 /* ---------- state ---------- */
 const DEF={accounts:[],active:null,recents:[],form:{repo:'',branch:'',message:'',subdir:'',source:null},
- s:{branch:'main',message:'Update from GitDrop',ignore:'node_modules,.git,.gradle,build,.idea,.DS_Store',stripRoot:true,deleteRemoved:false,concurrency:4,notify:true,anim:true,keepAlive:true,autoCreate:false,privateRepo:true,maxMB:50,accent:'#388bfd',committerName:'',committerEmail:'',confirmPush:false,recentLimit:30,autoApk:true}};
+ s:{branch:'main',message:'Update from GITLIB',ignore:'node_modules,.git,.gradle,build,.idea,.DS_Store',stripRoot:true,deleteRemoved:false,concurrency:4,notify:true,anim:true,keepAlive:true,autoCreate:false,privateRepo:true,maxMB:50,accent:'#388bfd',committerName:'',committerEmail:'',confirmPush:false,recentLimit:30,autoApk:true,autoUpdate:true}};
 let S;
 try{S=JSON.parse(localStorage.gd||'{}');S.s=Object.assign({},DEF.s,S.s||{});S.form=Object.assign({},DEF.form,S.form||{});S.accounts=S.accounts||[];S.recents=S.recents||[];if(S.active===undefined)S.active=null}
 catch(e){S=JSON.parse(JSON.stringify(DEF))}
 const save=()=>{try{localStorage.gd=JSON.stringify(S)}catch(e){}};
 const acct=()=>S.accounts.find(a=>a.id===S.active)||S.accounts[0]||null;
 let TAB='push',LAST=null,RUN=null,PICK_CB=null,REPOS={},BR={};
-const TABS=[['push','Push','push','push.git'],['actions','Actions','play','actions.yml'],['activity','Activity','term','activity.log'],['recent','Recent','clock','recent.json'],['settings','Settings','gear','settings.json']];
+const TABS=[['push','Push','push'],['library','Library','box'],['manage','Manage','repo'],['activity','Activity','term'],['settings','Settings','gear']];
 
 function applyTheme(){
   document.documentElement.style.setProperty('--accent',S.s.accent);
@@ -289,7 +434,7 @@ async function api(path,o={}){
   const {method='GET',body,signal,token}=o;const t=token||(acct()&&acct().token);
   for(let a=0;;a++){
     let r;
-    try{r=await fetch(path.startsWith('http')?path:'https://api.github.com'+path,{method,signal,headers:Object.assign({Authorization:'Bearer '+t,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+    try{r=await fetch(path.startsWith('http')?path:'https://api.github.com'+path,{method,signal,headers:Object.assign(t?{Authorization:'Bearer '+t}:{},{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
     catch(e){if(e.name==='AbortError')throw e;if(a<3){await sleep(900*(a+1));continue}throw new Error('Network error: '+e.message)}
     if((r.status===403||r.status===429)&&a<4){
       const ra=r.headers.get('retry-after'),rem=r.headers.get('x-ratelimit-remaining');
@@ -366,7 +511,7 @@ async function runPush(job){
   const A=acct();if(!A){toast('Add a GitHub token first','err');return}
   const ac=new AbortController(),sg=ac.signal;
   RUN={job,ac,logs:[],n:0,r:0,d:0,done:0,total:0,pct:0,state:'running',start:Date.now(),changed:[]};
-  LAST=null;go('activity');updStatus();
+  LAST=null;ACTSEG='cur';go('activity');updStatus();
   if(S.s.keepAlive&&!job.dry)Ab('startKeepAlive','Pushing to '+job.owner+'/'+job.repo,'Preparing…');
   const {owner:o,repo:r}=job;let branch=job.branch,commitUrl='',msg=job.message||S.s.message;
   const MAX=S.s.maxMB*1048576;
@@ -478,31 +623,31 @@ function updStatus(){
   const A=acct(),f=S.form,p=parseRepo(f.repo);
   $('#st-l').innerHTML=`<span>${ic('branch',13)}${esc(f.branch||S.s.branch)}</span><span>${ic('user',13)}${A?esc(A.login):'no account'}</span>`;
   $('#st-r').textContent=RUN?(RUN.committing?'committing…':`pushing ${RUN.pct}%`):LAST?({ok:'pushed',nochange:'up to date',cancel:'cancelled',fail:'failed',preview:'preview ready'})[LAST.state]:'idle';
-  $('#crumb').textContent=RUN?`${RUN.job.owner}/${RUN.job.repo}`:(p?`${p.owner}/${p.repo}`:'ready');
-  $('#dot').className='dot '+(RUN?'run':LAST?(LAST.state==='fail'?'err':LAST.state==='ok'?'ok':''):'');
-  const tab=TABS.find(t=>t[0]===TAB);$('#etabin').innerHTML=ic(tab[2],14)+tab[3];
+  $('#ptitle').textContent=(TABS.find(t=>t[0]===TAB)||[])[1]||'';
 }
 function renderNav(){
-  $('#nav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}" class="${TAB===t[0]?'on':''}">${ic(t[2],22)}<span>${t[1]}</span><i class="bd" style="${t[0]==='activity'&&RUN?'display:flex':''}">●</i></button>`).join('');
-  $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+  const btn=(t,cls)=>`<button data-t="${t[0]}" class="${cls} ${TAB===t[0]?'on':''}">${ic(t[2],cls==='nv'?20:22)}<span>${t[1]}</span><i class="bd" style="${(t[0]==='activity'&&RUN)||(t[0]==='settings'&&typeof UPD!=='undefined'&&UPD)?'display:flex':''}">●</i></button>`;
+  $('#nav').innerHTML=TABS.map(t=>btn(t,'')).join('');
+  $('#side-nav').innerHTML=TABS.map(t=>btn(t,'nv')).join('');
+  document.querySelectorAll('#nav button,#side-nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+  renderProf();
 }
 function go(t){const dir=TABS.findIndex(x=>x[0]===t)-TABS.findIndex(x=>x[0]===TAB);TAB=t;$('#view').style.setProperty('--dx',(dir<0?-18:18)+'px');render(true);$('#view').scrollTop=0}
 function render(){
   if(TAB!=='activity')hideJump();
   renderNav();updStatus();
-  const v=$('#view'),keep=v.scrollTop;
-  const html=({push:vPush,actions:vActions,activity:vActivity,recent:vRecent,settings:vSettings})[TAB]();
-  v.innerHTML=`<div class="page">${html}</div>`;
-  ({push:bPush,actions:bActions,activity:bActivity,recent:bRecent,settings:bSettings})[TAB]();
-  if(arguments[0]!==true)v.scrollTop=keep;
+  const v=$('#view'),keep=v.scrollTop,soft=arguments[0]!==true;
+  const html=({push:vPush,library:vLibrary,manage:vManage,activity:vActivity,settings:vSettings})[TAB]();
+  v.innerHTML=`<div class="page ${TAB==='push'?'grid':''} ${soft?'static':''}">${html}</div>`;
+  ({push:bPush,library:bLibrary,manage:bManage,activity:bActivity,settings:bSettings})[TAB]();
+  if(soft)v.scrollTop=keep;
 }
 
 /* PUSH */
 function vPush(){
   const A=acct(),f=S.form,src=f.source;
-  if(!A)return `<div class="card" style="text-align:center;padding:30px 18px"><div style="width:84px;height:84px;margin:0 auto 14px">${logo()}</div><h2 style="margin:0 0 6px">Connect GitHub</h2><div class="hint" style="margin-bottom:16px">Add a personal access token with repo access. It stays on this phone.</div><button class="btn blue big" id="addacc">${ic('key')}Add token</button></div>`;
+  if(!A)return `<div class="card span2" style="text-align:center;padding:30px 18px"><div style="width:84px;height:84px;margin:0 auto 14px">${logo()}</div><h2 style="margin:0 0 6px">Connect GitHub</h2><div class="hint" style="margin-bottom:16px">Add a personal access token with repo access. It stays on this phone.</div><button class="btn blue big" id="addacc">${ic('key')}Add token</button></div>`;
   return `
-  <div class="card"><div class="acc"><div class="av" style="background-image:url(${esc(A.avatar)})"></div><div class="who"><b>${esc(A.name||A.login)}</b><small>@${esc(A.login)}</small></div><button class="btn sm" id="swacc">${ic('refresh',14)}Switch</button></div></div>
   <div class="card"><h3>${ic('repo',15)}Repository</h3>
     <div class="lbl">GitHub link or owner/name</div>
     <div class="row"><input class="in" id="f-repo" placeholder="https://github.com/you/project" value="${esc(f.repo)}" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" id="browse">${ic('search',16)}</button></div>
@@ -514,18 +659,18 @@ function vPush(){
     <div class="lbl">Commit message</div>
     <input class="in" id="f-msg" placeholder="${esc(S.s.message)}" value="${esc(f.message)}">
   </div>
-  <div class="card"><h3>${ic('upload'===0?'':'file',15)}Source</h3>
+  <div class="card"><h3>${ic('file',15)}Source</h3>
     <div class="src"><button class="srcb ${src&&src.kind==='zip'?'on':''}" id="pzip">${ic('zip',30)}<b>ZIP file</b></button><button class="srcb ${src&&src.kind==='folder'?'on':''}" id="pdir">${ic('folder',30)}<b>Folder</b></button></div>
     ${src?`<div class="picked">${ic(src.kind==='zip'?'zip':'folder',16)}<b>${esc(src.name)}</b><button id="clrsrc">${ic('x',16)}</button></div>`:`<div class="hint">Pick a ZIP or a whole folder. Only changed files get uploaded.</div>`}
   </div>
-  <button class="btn big" id="prev" style="margin-bottom:10px" ${RUN?'disabled':''}>${ic('eye',18)}Preview changes</button>
-  <button class="btn pri big ${RUN?'':'shine'}" id="go" ${RUN?'disabled':''}>${ic('push',20)}${RUN?'Push running…':'Push to GitHub'}</button>`;
+  <div class="span2"><button class="btn big" id="prev" style="margin-bottom:10px" ${RUN?'disabled':''}>${ic('eye',18)}Preview changes</button>
+  <button class="btn pri big ${RUN?'':'shine'}" id="go" ${RUN?'disabled':''}>${ic('push',20)}${RUN?'Push running…':'Push to GitHub'}</button></div>`;
 }
 function bPush(){
   const A=acct();if(!A){$('#addacc').onclick=()=>{go('settings');setTimeout(addAccountSheet,350)};return}
   const bind=(id,k)=>$(id).oninput=e=>{S.form[k]=e.target.value;save();if(k==='repo'||k==='branch')updStatus();if(k==='repo')brDebounce()};
   bind('#f-repo','repo');bind('#f-branch','branch');bind('#f-subdir','subdir');bind('#f-msg','message');
-  $('#swacc').onclick=switchSheet;$('#browse').onclick=repoSheet;
+  $('#browse').onclick=()=>repoSheet();
   $('#pzip').onclick=()=>{PICK_CB=pickDone;Ab('pickZip')};$('#pdir').onclick=()=>{PICK_CB=pickDone;Ab('pickFolder')};
   const c=$('#clrsrc');if(c)c.onclick=()=>{S.form.source=null;save();render()};
   $('#go').onclick=()=>startFromForm(false);$('#prev').onclick=()=>startFromForm(true);brDebounce(true);
@@ -567,7 +712,7 @@ function switchSheet(){
 }
 
 /* ACTIVITY */
-function vActivity(){
+function vCur(){
   const R=RUN||LAST;
   if(!R)return `<div class="empty">${ic('term',54)}<div>No push yet.<br>Start one from the Push tab.</div></div><div id="log" style="display:none"></div>`;
   const st=R.state,pct=st==='running'?R.pct:100,cls=st==='ok'||st==='nochange'||st==='preview'?'done':st==='fail'||st==='cancel'?'fail':'';
@@ -577,8 +722,11 @@ function vActivity(){
    ${st==='running'?`<button class="btn danger big" style="margin-top:12px" id="cancel">${ic('stop',16)}Cancel push</button>`:''}${st==='preview'&&(R.n+R.r+R.d)?`<div class="hint" style="margin-top:10px">These files will be uploaded. Nothing has been pushed yet.</div><button class="btn pri big" style="margin-top:8px" id="dopush">${ic('push',18)}Push these changes</button>`:''}</div>
    <div id="log">${R.logs.map(lineHtml).join('')||'<div class="empty">Waiting…</div>'}</div>`;
 }
-function bActivity(){const c=$('#cancel');if(c)c.onclick=()=>window.cancelPush();const d=$('#dopush');if(d)d.onclick=()=>runPush(Object.assign({},LAST.job,{dry:false}))}
+function bCur(){const c=$('#cancel');if(c)c.onclick=()=>window.cancelPush();const d=$('#dopush');if(d)d.onclick=()=>runPush(Object.assign({},LAST.job,{dry:false}))}
 
+let ACTSEG='cur';
+function vActivity(){if(RUN)ACTSEG='cur';return segHtml('act',[['cur','Current'],['his','History']],ACTSEG)+(ACTSEG==='his'?vRecent():vCur())}
+function bActivity(){bindSeg('act',x=>{ACTSEG=x;render(true)});if(ACTSEG==='his')bRecent();else bCur()}
 /* RECENT */
 function vRecent(){
   if(!S.recents.length)return `<div class="empty">${ic('clock',54)}<div>Your pushes show up here.<br>Tap one later to edit and push again.</div></div>`;
@@ -593,8 +741,8 @@ function bRecent(){
   v.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>editSheet(by(b.dataset.e)));
   v.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const r=by(b.dataset.f);openSheet('Changed files','file',r.files.length?r.files.map(f=>`<div class="ll"><span class="tag ${f.t}">${TAGS[f.t]}</span><span class="p">${esc(f.p)}</span></div>`).join('')+(r.n+r.r+r.d>r.files.length?`<div class="hint" style="margin-top:8px">Showing first ${r.files.length}</div>`:''):'<div class="empty">No file changes</div>')});
   v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>Ab('openUrl',b.dataset.u));
-  v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{S.recents=S.recents.filter(r=>String(r.id)!==b.dataset.x);save();render()});
-  const c=$('#clr');if(c)c.onclick=()=>{S.recents=[];save();render()};
+  v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const r=by(b.dataset.x);confirmDel('this history entry ('+r.owner+'/'+r.repo+')','Only the entry in this list is removed, not the commit on GitHub.',()=>{S.recents=S.recents.filter(x=>String(x.id)!==b.dataset.x);save();render()})});
+  const c=$('#clr');if(c)c.onclick=()=>confirmDel('the whole history','All entries in this list will be removed.',()=>{S.recents=[];save();render()});
 }
 function editSheet(r){
   let src=r.source;
@@ -613,45 +761,6 @@ function editSheet(r){
   });
 }
 
-/* SETTINGS */
-const tog=(k,t,d)=>`<div class="tg" data-k="${k}"><div class="tx"><b>${t}</b><small>${d}</small></div><div class="sw ${S.s[k]?'on':''}"></div></div>`;
-const txt=(k,t,ph,type='text')=>`<div class="fld"><div class="lbl">${t}</div><input class="in" data-s="${k}" type="${type}" value="${esc(S.s[k])}" placeholder="${esc(ph||'')}" autocapitalize="off" spellcheck="false"></div>`;
-function vSettings(){
-  const cols=['#388bfd','#3fb950','#a371f7','#f0883e','#f778ba','#39c5cf'];
-  return `
-  <div class="card"><h3>${ic('user',15)}GitHub accounts</h3>
-   ${S.accounts.map(a=>`<div class="acc" style="padding:8px 0"><div class="av" style="background-image:url(${esc(a.avatar)})"></div><div class="who"><b>${esc(a.login)}</b><small>${esc(a.scopes||'token saved')}</small></div>${a.id===acct()?.id?'<span class="badge g">active</span>':`<button class="btn sm" data-use="${a.id}">Use</button>`}<button class="btn sm danger" data-rm="${a.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No account yet.</div>'}
-   <button class="btn blue big" style="margin-top:10px" id="addacc2">${ic('plus')}Add account</button>
-   <div class="hint">Use a classic token with the <b>repo</b> scope (and <b>workflow</b> if you push .github/workflows), or a fine-grained token with Contents: read &amp; write on all repositories.</div></div>
-  <div class="card"><h3>${ic('sliders',15)}Push defaults</h3>
-   ${txt('branch','Default branch','main')}${txt('message','Default commit message','Update from GitDrop')}${txt('ignore','Ignored names (comma separated)','node_modules,.git')}
-   ${tog('stripRoot','Strip ZIP root folder','If everything is inside one folder in the ZIP, upload its contents')}
-   ${tog('deleteRemoved','Remove deleted files','Delete repo files that are missing from the source (shown as REMOVED)')}
-   ${tog('autoCreate','Create repo if missing','Creates the repository when it does not exist')}
-   ${tog('privateRepo','New repos are private','Used when creating a repository')}
-   ${tog('confirmPush','Ask before pushing','Show a confirmation sheet')}
-   ${txt('concurrency','Parallel uploads (1-8)','4','number')}${txt('maxMB','Max file size (MB)','50','number')}${txt('recentLimit','Recent history size','30','number')}</div>
-  <div class="card"><h3>${ic('bell',15)}Notifications &amp; background</h3>
-   ${tog('notify','Upload notifications','Notify when a push finishes. Swipe to dismiss.')}
-   ${tog('keepAlive','Keep pushing in background','Runs until the app is fully closed')}
-   ${tog('autoApk','Auto-download new APK','After a push, wait for the GitHub build and save the APK to Downloads')}</div>
-  <div class="card"><h3>${ic('edit',15)}Commit author (optional)</h3>${txt('committerName','Name','Your name')}${txt('committerEmail','Email','you@example.com')}</div>
-  <div class="card"><h3>${ic('palette',15)}Appearance</h3>
-   <div class="fld"><div class="lbl">Accent color</div><div class="sw-colors">${cols.map(c=>`<i data-c="${c}" class="${S.s.accent===c?'on':''}" style="background:${c}"></i>`).join('')}</div></div>
-   ${tog('anim','Animations','Turn off for a calmer interface')}</div>
-  <div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GitDrop ${esc(Ab('version')||'1.0.0')}. Tokens are stored only on this device and sent only to api.github.com.</div>
-   <button class="btn danger big" style="margin-top:12px" id="wipe">${ic('trash',16)}Erase all app data</button></div>`;
-}
-function bSettings(){
-  const v=$('#view');
-  $('#addacc2').onclick=addAccountSheet;
-  v.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{S.active=b.dataset.use;save();render()});
-  v.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{S.accounts=S.accounts.filter(a=>a.id!==b.dataset.rm);if(S.active===b.dataset.rm)S.active=S.accounts[0]?.id||null;save();render()});
-  v.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;S.s[k]=!S.s[k];save();t.querySelector('.sw').classList.toggle('on',S.s[k]);applyTheme()});
-  v.querySelectorAll('[data-s]').forEach(i=>i.oninput=()=>{const k=i.dataset.s;let val=i.value;if(i.type==='number'){val=Math.min(k==='concurrency'?8:9999,Math.max(1,+val||1))}S.s[k]=val;save()});
-  v.querySelectorAll('[data-c]').forEach(c=>c.onclick=()=>{S.s.accent=c.dataset.c;save();applyTheme();v.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===c))});
-  $('#wipe').onclick=()=>openSheet('Erase everything?','trash','<div class="hint" style="margin-bottom:14px">This removes all tokens, history and settings from this phone.</div><button class="btn danger big" id="wy">Erase</button>',b=>$('#wy',b).onclick=()=>{localStorage.removeItem('gd');location.reload()});
-}
 function addAccountSheet(){
   openSheet('Add GitHub account','key',`<div class="lbl">Personal access token</div><input class="in" id="tk" type="password" placeholder="ghp_… or github_pat_…" autocapitalize="off" spellcheck="false">
    <div class="hint">Needs repo write access. Tap the eye to check what you typed.</div>
@@ -668,13 +777,36 @@ function addAccountSheet(){
 }
 
 
-/* ---------- ACTIONS TAB ---------- */
-const AC={repo:S.acRepo||(S.recents[0]?S.recents[0].owner+'/'+S.recents[0].repo:S.form.repo)||'',runs:[],rel:[],probe:null,perm:{},loaded:false};
+/* ---------- helpers: segmented control, markdown, confirm ---------- */
+const segHtml=(id,items,cur)=>`<div class="seg" data-seg="${id}">${items.map(i=>`<button data-v="${i[0]}" class="${cur===i[0]?'on':''}">${i[1]}</button>`).join('')}</div>`;
+function bindSeg(id,cb){const s=$(`.seg[data-seg="${id}"]`);if(s)s.querySelectorAll('button').forEach(b=>b.onclick=()=>cb(b.dataset.v))}
+function md(t){
+  const out=[];let ul=false;
+  String(t||'').replace(/\r/g,'').split('\n').forEach(l=>{
+    const li=l.match(/^\s*[-*]\s+(.*)/);
+    if(li){if(!ul){out.push('<ul>');ul=true}out.push('<li>'+esc(li[1]).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')+'</li>');return}
+    if(ul){out.push('</ul>');ul=false}
+    const h=l.match(/^#{1,4}\s+(.*)/);
+    if(h)out.push('<h4>'+esc(h[1])+'</h4>');else if(l.trim())out.push('<p>'+esc(l).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')+'</p>');
+  });
+  if(ul)out.push('</ul>');return out.join('')||'<div class="hint">No notes.</div>';
+}
+function confirmDel(what,detail,fn){
+  openSheet('Delete','trash',`<div style="font-size:15px;font-weight:600;margin-bottom:6px">Do you really want to delete ${esc(what)}?</div><div class="hint" style="margin-bottom:18px">${esc(detail||'This cannot be undone.')}</div><div class="row eq"><button class="btn big" id="dn">Cancel</button><button class="btn danger big" id="dy">Yes, delete</button></div>`,b=>{$('#dn',b).onclick=closeSheet;$('#dy',b).onclick=()=>{closeSheet();fn()}});
+}
+const isDesk=()=>document.body.classList.contains('desk');
+const PLAT=Ab('platform')||'web';
+const CFG=window.CFG||{};
+const tok=()=>(acct()&&acct().token)||'';
+const idle=()=>!(document.activeElement&&document.activeElement.matches('input,textarea'));
+
+/* ---------- LIBRARY (releases / artifacts / builds) ---------- */
+const AC={repo:S.acRepo||(S.recents[0]?S.recents[0].owner+'/'+S.recents[0].repo:S.form.repo)||'',runs:[],rel:[],arts:[],seg:'releases',relPage:1,relMore:false,artPage:1,artMore:false,artTotal:0,probe:null,err:'',artErr:'',perm:{},loaded:false,key:''};
 const DL={},DLM={},HT={};let _hid=0;
 window.onHttp=o=>{const h=HT[o.id];if(h){delete HT[o.id];h(o)}};
-const nhttp=(url,accept)=>new Promise(res=>{const id=++_hid;HT[id]=res;Ab('httpText',id,url,acct().token,accept||'')});
+const nhttp=(url,accept)=>new Promise(res=>{const id=++_hid;HT[id]=res;Ab('httpText',id,url,tok(),accept||'')});
 function loadPerms(){try{AC.perm=JSON.parse(Ab('perms')||'{}')}catch(e){AC.perm={}}}
-window.onResumeApp=()=>{loadPerms();if(TAB==='actions'&&!sheetOpen&&!document.activeElement.matches('input'))render()};
+window.onResumeApp=()=>{loadPerms();if(CFG.repo&&S.s.autoUpdate)checkUpdate();if(TAB==='library'&&!sheetOpen&&idle())render()};
 const stOf=r=>r.status==='completed'?(r.conclusion||'neutral'):r.status;
 const stIco=st=>st==='in_progress'?'<span class="spin"></span>':`<span class="si ${st}">${st==='success'?'✓':st==='failure'||st==='timed_out'?'✕':st==='cancelled'||st==='skipped'?'–':'•'}</span>`;
 const stTxt=st=>({success:'success',failure:'failed',cancelled:'cancelled',in_progress:'running',queued:'queued',skipped:'skipped',timed_out:'timed out',pending:'pending',waiting:'waiting',neutral:'done'})[st]||st;
@@ -684,63 +816,289 @@ function dlBox(key,url,name,accept){
   const go=`<button class="btn sm blue" data-dlgo="${key}">${ic('down',14)}${d&&d.state==='fail'?'Retry':'Download'}</button>`;
   if(!d||d.state==='fail')h=go;
   else if(d.state==='run')h=`<div class="prog" style="width:80px;margin:0"><i style="width:${Math.max(d.pct,5)}%"></i></div><span class="hint" style="margin:0">${d.pct>=0?d.pct+'%':'…'}</span>`;
-  else h=/\.apk$/i.test(m.name||'')?`<button class="btn sm pri" data-inst="${esc(d.uri)}">${ic('check',14)}Install</button>`:`<span class="badge g">saved</span>`;
-  return `<span class="dlbox" data-key="${key}" style="display:flex;gap:6px;align-items:center">${h}</span>`;
+  else if(/\.apk$/i.test(m.name||'')&&PLAT==='android')h=`<button class="btn sm pri" data-inst="${esc(d.uri)}">${ic('check',14)}Install</button>`;
+  else if(PLAT==='windows')h=(/\.exe$/i.test(m.name||'')?`<button class="btn sm pri" data-runexe="${esc(d.uri)}">${ic('play',14)}Run</button>`:'')+`<button class="btn sm" data-show="${esc(d.uri)}">${ic('folder',14)}Show</button>`;
+  else h=`<span class="badge g">saved</span>`;
+  return `<span class="dlbox" data-key="${key}" style="display:flex;gap:6px;align-items:center;flex:none">${h}</span>`;
 }
 function updDl(key){const m=DLM[key];if(!m)return;document.querySelectorAll(`.dlbox[data-key="${key}"]`).forEach(el=>el.outerHTML=dlBox(key))}
-function startDl(key,url,name,accept,auto){DL[key]={pct:0,state:'run',auto};DLM[key]={url,name,accept};updDl(key);Ab('download',key,url,acct().token,name,accept||'')}
+function startDl(key,url,name,accept,auto){DL[key]={pct:0,state:'run',auto};DLM[key]={url,name,accept};updDl(key);Ab('download',key,url,tok(),name,accept||'')}
 window.onDl=(key,pct,state,uri,name)=>{
   DL[key]=Object.assign(DL[key]||{},{pct,state});if(uri)DL[key].uri=uri;updDl(key);
-  if(state==='done'){toast('Saved to Downloads/GitDrop','ok');if(DL[key].auto&&S.s.notify)Ab('notifyDone','APK downloaded',(name||'App')+' is ready. Open GitDrop and tap Install.')}
+  if(key==='upd'){paintUpd();if(state==='done')doInstall();if(state==='fail')toast('Update download failed','err');return}
+  if(state==='done'){toast('Saved to Downloads/GITLIB','ok');if(DL[key].auto&&S.s.notify)Ab('notifyDone','APK downloaded',(name||'App')+' is ready. Open GITLIB and tap Install.')}
   if(state==='fail')toast('Download failed: '+(name||''),'err');
 };
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-dlgo]');if(g){const m=DLM[g.dataset.dlgo];if(m)startDl(g.dataset.dlgo,m.url,m.name,m.accept);return}
-  const i=e.target.closest('[data-inst]');if(i)Ab('installApk',i.dataset.inst);
+  const i=e.target.closest('[data-inst]');if(i){Ab('installApk',i.dataset.inst);return}
+  const rn=e.target.closest('[data-runexe]');if(rn&&PLAT==='windows'){Ab('openFile',rn.dataset.runexe);return}
+  const sw=e.target.closest('[data-show]');if(sw)Ab('showFile',sw.dataset.show);
 });
 
 function permRows(){
   const A=acct(),raw=A.scopes||'',classic=raw.startsWith('scopes:'),sc=raw.replace('scopes:','').split(',').map(x=>x.trim()).filter(Boolean),P=AC.perm||{};
-  return [
+  const rows=[
    classic?(sc.includes('repo')?['ok','Upload files to your repos','Allowed']:['bad','Upload files to your repos','Token is missing the "repo" permission']):['warn','Upload files to your repos','Fine-grained token: needs Contents = read & write'],
-   AC.probe==='ok'?['ok','See builds, logs and downloads','Allowed']:AC.probe?['bad','See builds, logs and downloads',classic?'Token is missing the "repo" permission':'Needs Actions = read and Contents = read']:['warn','See builds, logs and downloads','Pick a repo below to check'],
+   AC.probe==='ok'?['ok','See builds, releases and artifacts','Allowed']:AC.probe?['bad','See builds, releases and artifacts',classic?'Token is missing the "repo" permission':'Needs Actions = read and Contents = read']:['warn','See builds, releases and artifacts','Open the Library tab and pick a repo to check'],
    classic?(sc.includes('workflow')?['ok','Push workflow files (.github)','Allowed']:['warn','Push workflow files (.github)','Add the "workflow" permission to push build.yml']):['warn','Push workflow files (.github)','Fine-grained token: needs Workflows = read & write'],
-   [P.notif?'ok':'bad','Show notifications',P.notif?'Allowed':'Needed for upload and build alerts','askNotif'],
-   [P.install?'ok':'bad','Install downloaded APKs',P.install?'Allowed':'Needed to open the installer from GitDrop','askInstall'],
+   classic?(sc.includes('delete_repo')?['ok','Delete repositories','Allowed']:['warn','Delete repositories','Add the "delete_repo" permission to delete repos']):['warn','Delete repositories','Fine-grained token: needs Administration = read & write'],
   ];
+  if(PLAT==='android'){rows.push([P.notif?'ok':'bad','Show notifications',P.notif?'Allowed':'Needed for upload and build alerts','askNotif']);rows.push([P.install?'ok':'bad','Install downloaded APKs',P.install?'Allowed':'Needed to install updates and APKs','askInstall'])}
+  return rows;
 }
-function vActions(){
+const permCard=()=>{const rows=permRows().map(r=>`<div class="pm"><span class="pi ${r[0]}">${r[0]==='ok'?'✓':r[0]==='warn'?'!':'✕'}</span><div class="tx"><b>${r[1]}</b><small>${r[2]}</small></div>${r[3]?`<button class="btn sm" data-ask="${r[3]}">Allow</button>`:''}</div>`).join('');return `<div class="card"><h3>${ic('shield',15)}What this token can do</h3>${rows}</div>`};
+
+function relCard(rl){
+  const p=parseRepo(AC.repo),d=new Date(rl.published_at||rl.created_at).getTime(),latest=AC.rel.find(r=>!r.prerelease&&!r.draft);
+  const assets=(rl.assets||[]).map(a=>`<div class="ar">${ic(/\.apk$/i.test(a.name)?'push':'file',17)}<div class="tx"><b>${esc(a.name)}</b><small>${fmtSize(a.size)} · ${a.download_count||0} downloads</small></div>${dlBox('r'+a.id,tok()?a.url:a.browser_download_url,a.name,'application/octet-stream')}<button class="btn sm danger" data-delasset="${a.id}" data-rel="${rl.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No attached files</div>';
+  const src=[['zipball','.zip','Source code (zip)'],['tarball','.tar.gz','Source code (tar.gz)']].map(s=>`<div class="ar">${ic('zip',17)}<div class="tx"><b>${s[2]}</b><small>generated by GitHub</small></div>${dlBox('s'+s[0][0]+rl.id,rl[s[0]+'_url'],p.repo+'-'+rl.tag_name+s[1],'')}</div>`).join('');
+  return `<div class="card rl" style="--c:${rl===latest?'var(--green)':rl.prerelease?'var(--amber)':'var(--border)'}"><div class="top"><b>${esc(rl.name||rl.tag_name)}</b>${rl===latest?'<span class="badge g">latest</span>':''}${rl.prerelease?'<span class="badge">pre-release</span>':''}${rl.draft?'<span class="badge">draft</span>':''}<span class="badge">${ic('tag',11)} ${esc(rl.tag_name)}</span></div>
+   <div class="m">${ago(d)}${rl.author?' · '+esc(rl.author.login):''}</div>
+   ${rl.body?`<details><summary>${ic('info',14)}What's new</summary><div class="notes" style="margin-top:8px">${md(rl.body)}</div></details>`:''}
+   <div style="border-top:1px solid var(--border2);margin-top:4px">${assets}${src}</div>
+   <div class="acts" style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-url="${esc(rl.html_url)}">${ic('ext',14)}GitHub</button><button class="btn sm danger" data-delrel="${rl.id}">${ic('trash',14)}Delete</button></div></div>`;
+}
+function artRows(){
+  return AC.arts.map(a=>`<div class="ar">${ic('layers',17)}<div class="tx"><b>${esc(a.name)}</b><small>${fmtSize(a.size_in_bytes)} · ${a.workflow_run?esc(a.workflow_run.head_branch||'')+' · ':''}${ago(new Date(a.created_at).getTime())}</small></div>${a.expired?'<span class="badge">expired</span>':dlBox('a'+a.id,a.archive_download_url,a.name+'.zip','')}<button class="btn sm danger" data-delart="${a.id}">${ic('trash',14)}</button></div>`).join('');
+}
+function vLibrary(){
   const A=acct();
-  if(!A)return `<div class="empty">${ic('key',54)}<div>Add a GitHub token in Settings<br>to see builds and download APKs.</div></div>`;
-  const rows=permRows().map(r=>`<div class="pm"><span class="pi ${r[0]}">${r[0]==='ok'?'✓':r[0]==='warn'?'!':'✕'}</span><div class="tx"><b>${r[1]}</b><small>${r[2]}</small></div>${r[3]?`<button class="btn sm" data-ask="${r[3]}">Allow</button>`:''}</div>`).join('');
-  const runs=AC.runs.map(r=>{const st=stOf(r);return `<div class="rl2" style="align-items:flex-start" data-run="${r.id}">${stIco(st)}<div style="flex:1;min-width:0"><b style="display:block;white-space:normal;overflow:visible">${esc(r.name||r.display_title)} <span class="badge">#${r.run_number}</span></b><small class="hint" style="margin:0">${esc((r.display_title||'').slice(0,60))} · ${esc(r.head_branch||'')} · ${ago(new Date(r.created_at).getTime())}</small></div><span class="badge ${st==='success'?'g':''}">${stTxt(st)}</span></div>`}).join('');
-  const rels=AC.rel.map(rl=>`<div style="padding:8px 0;border-top:1px solid var(--border2)"><div class="hint" style="margin:0 0 4px"><b style="color:var(--text)">${esc(rl.name||rl.tag_name)}</b> · ${ago(new Date(rl.published_at||rl.created_at).getTime())}</div>${(rl.assets||[]).map(a=>`<div class="rl2" style="border:0;padding:4px 0">${ic(/\.apk$/i.test(a.name)?'push':'file',16)}<b>${esc(a.name)}</b><span class="hint" style="margin:0">${fmtSize(a.size)}</span>${dlBox('r'+a.id,a.url,a.name,'application/octet-stream')}</div>`).join('')||'<div class="hint">No files</div>'}</div>`).join('');
-  return `
-  <div class="card"><h3>${ic('shield',15)}What this token can do</h3>${rows}<div class="row" style="margin-top:10px"><button class="btn sm" id="newtok">${ic('key',14)}Update token</button></div></div>
-  <div class="card"><h3>${ic('repo',15)}Repository</h3>
-   <div class="row"><input class="in" id="ac-repo" placeholder="owner/name or GitHub link" value="${esc(AC.repo)}" autocapitalize="off" spellcheck="false"><button class="btn" id="ac-browse">${ic('search',16)}</button><button class="btn" id="ac-ref">${ic('refresh',16)}</button></div>
-   <div class="hint">${WATCH?'Watching the build you just pushed. The APK downloads when it finishes.':S.s.autoApk?'After each push GitDrop waits for the build and downloads the APK.':'Auto-download is off (Settings).'}</div></div>
-  <div class="card"><h3>${ic('play',15)}Builds</h3>${AC.probe&&AC.probe!=='ok'?`<div class="hint" style="color:var(--red)">${esc(AC.err||'Cannot read builds')}</div>`:''}${runs||(AC.loaded?'<div class="hint">No builds yet for this repo.</div>':'<div class="hint">Loading…</div>')}</div>
-  <div class="card"><h3>${ic('down',15)}Releases &amp; APK files</h3>${rels||'<div class="hint">No releases yet. The build workflow publishes GitDrop.apk here.</div>'}</div>`;
+  if(!A)return `<div class="empty">${ic('key',54)}<div>Add a GitHub account to browse<br>releases, artifacts and builds.</div><button class="btn blue" style="margin-top:16px" id="libadd">${ic('plus',16)}Add account</button></div>`;
+  const hint=WATCH?'Watching the build you just pushed. The APK downloads when it finishes.':'Open any repository you can access, private ones too.';
+  let body;
+  if(!parseRepo(AC.repo))body=`<div class="empty">${ic('box',54)}<div>Type a repository above<br>or tap the search button.</div></div>`;
+  else if(!AC.loaded)body='<div class="empty"><span class="spin" style="margin:0 auto"></span></div>';
+  else if(AC.seg==='releases'){
+    body=AC.rel.length?AC.rel.map(relCard).join('')+(AC.relMore?`<button class="btn more" id="relmore">${ic('down',14)}Load older releases</button>`:''):`<div class="empty">${ic('box',54)}<div>${AC.probe&&AC.probe!=='ok'?esc(AC.err||'Cannot read this repo'):'No releases in this repo yet.'}</div></div>`;
+  }else if(AC.seg==='artifacts'){
+    body=AC.arts.length?`<div class="card"><h3>${ic('layers',15)}Latest build artifacts${AC.artTotal?` <span class="badge">${AC.artTotal}</span>`:''}</h3>${artRows()}${AC.artMore?`<button class="btn more sm" id="artmore" style="margin-top:8px">Load more</button>`:''}</div>`:`<div class="empty">${ic('layers',54)}<div>${AC.artErr?esc(AC.artErr):'No artifacts for this repo.'}</div></div>`;
+  }else{
+    const runs=AC.runs.map(r=>{const st=stOf(r);return `<div class="rl2" style="align-items:flex-start;cursor:pointer" data-run="${r.id}">${stIco(st)}<div style="flex:1;min-width:0"><b style="display:block;white-space:normal;overflow:visible">${esc(r.name||r.display_title)} <span class="badge">#${r.run_number}</span></b><small class="hint" style="margin:0">${esc((r.display_title||'').slice(0,60))} · ${esc(r.head_branch||'')} · ${ago(new Date(r.created_at).getTime())}</small></div><span class="badge ${st==='success'?'g':''}">${stTxt(st)}</span></div>`}).join('');
+    body=`<div class="card"><h3>${ic('play',15)}Builds</h3>${AC.probe&&AC.probe!=='ok'?`<div class="hint" style="color:var(--red)">${esc(AC.err||'Cannot read builds')}</div>`:''}${runs||'<div class="hint">No builds yet.</div>'}</div>`;
+  }
+  return `<div class="card"><div class="row"><input class="in" id="ac-repo" placeholder="owner/name or GitHub link" value="${esc(AC.repo)}" autocapitalize="off" spellcheck="false"><button class="btn" id="ac-browse">${ic('search',16)}</button><button class="btn" id="ac-ref">${ic('refresh',16)}</button></div><div class="hint">${hint}</div></div>
+  ${segHtml('lib',[['releases','Releases'],['artifacts','Artifacts'],['builds','Builds']],AC.seg)}${body}`;
 }
-function bActions(){
-  const A=acct();if(!A)return;
-  loadPerms();
-  const v=$('#view');
-  v.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>Ab(b.dataset.ask));
-  v.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>openRun(b.dataset.run));
-  $('#newtok').onclick=addAccountSheet;
-  let t;$('#ac-repo').oninput=e=>{AC.repo=e.target.value;S.acRepo=AC.repo;save();clearTimeout(t);t=setTimeout(()=>acLoad(),900)};
-  $('#ac-browse').onclick=()=>repoSheet(full=>{AC.repo=full;S.acRepo=full;save();AC.runs=[];AC.rel=[];AC.loaded=false;render();acLoad()});
+function bLibrary(){
+  const A=acct();if(!A){const b=$('#libadd');if(b)b.onclick=addAccountSheet;return}
+  loadPerms();const v=$('#view');
+  bindSeg('lib',s=>{AC.seg=s;render(true)});
+  let t;$('#ac-repo').oninput=e=>{AC.repo=e.target.value;S.acRepo=AC.repo;save();clearTimeout(t);t=setTimeout(()=>acLoad(true),900)};
+  $('#ac-browse').onclick=()=>repoSheet(full=>{AC.repo=full;S.acRepo=full;save();acLoad(true);render(true)});
   $('#ac-ref').onclick=()=>{toast('Refreshing…');acLoad(true)};
-  if(!AC.loaded)acLoad();
+  v.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>openRun(b.dataset.run));
+  v.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>Ab('openUrl',b.dataset.url));
+  const rm=$('#relmore');if(rm)rm.onclick=async()=>{rm.disabled=true;await loadRel(parseRepo(AC.repo),AC.relPage+1,true);render()};
+  const am=$('#artmore');if(am)am.onclick=async()=>{am.disabled=true;await loadArts(parseRepo(AC.repo),AC.artPage+1,true);render()};
+  v.querySelectorAll('[data-delrel]').forEach(b=>b.onclick=()=>{const rl=AC.rel.find(r=>String(r.id)===b.dataset.delrel),p=parseRepo(AC.repo);
+    confirmDel('release '+(rl.name||rl.tag_name),'The release and its attached files will be removed. The Git tag stays.',async()=>{try{await api(`/repos/${p.owner}/${p.repo}/releases/${rl.id}`,{method:'DELETE'});AC.rel=AC.rel.filter(x=>x.id!==rl.id);toast('Release deleted','ok');render()}catch(e){toast(e.message,'err')}})});
+  v.querySelectorAll('[data-delasset]').forEach(b=>b.onclick=()=>{const rl=AC.rel.find(r=>String(r.id)===b.dataset.rel),a=rl&&rl.assets.find(x=>String(x.id)===b.dataset.delasset),p=parseRepo(AC.repo);if(!a)return;
+    confirmDel('file '+a.name,'Only this file is removed from the release.',async()=>{try{await api(`/repos/${p.owner}/${p.repo}/releases/assets/${a.id}`,{method:'DELETE'});rl.assets=rl.assets.filter(x=>x.id!==a.id);toast('File deleted','ok');render()}catch(e){toast(e.message,'err')}})});
+  v.querySelectorAll('[data-delart]').forEach(b=>b.onclick=()=>{const a=AC.arts.find(r=>String(r.id)===b.dataset.delart),p=parseRepo(AC.repo);
+    confirmDel('artifact '+a.name,'The build file will be removed from GitHub.',async()=>{try{await api(`/repos/${p.owner}/${p.repo}/actions/artifacts/${a.id}`,{method:'DELETE'});AC.arts=AC.arts.filter(x=>x.id!==a.id);toast('Artifact deleted','ok');render()}catch(e){toast(e.message,'err')}})});
+  if(!AC.loaded&&parseRepo(AC.repo))acLoad();
+}
+async function loadRel(p,page,append){
+  try{const r=await api(`/repos/${p.owner}/${p.repo}/releases?per_page=20&page=${page}`);AC.relPage=page;AC.relMore=r.length===20;AC.rel=append?AC.rel.concat(r):r;AC.probe='ok';AC.err=''}
+  catch(e){if(!append){AC.rel=[];AC.relMore=false}AC.probe=e.status||'err';AC.err=e.status===404||e.status===403?'GitHub says this token cannot read this repo. Check the permissions in Settings.':e.message}
+}
+async function loadArts(p,page,append){
+  try{const r=await api(`/repos/${p.owner}/${p.repo}/actions/artifacts?per_page=30&page=${page}`);AC.artPage=page;AC.artTotal=r.total_count||0;AC.arts=append?AC.arts.concat(r.artifacts):r.artifacts;AC.artMore=AC.arts.length<AC.artTotal;AC.artErr=''}
+  catch(e){if(!append){AC.arts=[];AC.artMore=false}AC.artErr=e.status===404||e.status===403?'This token cannot read artifacts for this repo.':e.message}
+}
+async function loadRuns(p){
+  try{AC.runs=(await api(`/repos/${p.owner}/${p.repo}/actions/runs?per_page=15`)).workflow_runs}catch(e){AC.runs=[]}
 }
 async function acLoad(force){
   const p=parseRepo(AC.repo);if(!p||!acct())return;
-  try{AC.runs=(await api(`/repos/${p.owner}/${p.repo}/actions/runs?per_page=10`)).workflow_runs;AC.probe='ok';AC.err=''}catch(e){AC.probe=e.status||'err';AC.err=e.status===404||e.status===403?'GitHub says this token cannot read builds for this repo. Check the permissions above.':e.message;AC.runs=[]}
-  try{AC.rel=await api(`/repos/${p.owner}/${p.repo}/releases?per_page=4`)}catch(e){AC.rel=[]}
-  AC.loaded=true;
-  if(TAB==='actions'&&!sheetOpen&&!(document.activeElement&&document.activeElement.matches('input')))render();
+  const k=p.owner+'/'+p.repo;
+  if(force||AC.key!==k){AC.key=k;AC.loaded=false;AC.rel=[];AC.arts=[];AC.runs=[];if(TAB==='library'&&idle())render()}
+  await Promise.all([loadRel(p,1,false),loadArts(p,1,false),loadRuns(p)]);
+  if(AC.key!==k)return;AC.loaded=true;
+  if(TAB==='library'&&!sheetOpen&&idle())render();
+}
+async function acRuns(){
+  const p=parseRepo(AC.repo);if(!p||!acct())return;await loadRuns(p);
+  if(TAB==='library'&&!sheetOpen&&idle())render();
+}
+
+/* ---------- MANAGE (create / rename / edit / delete repos) ---------- */
+let MQ='';
+async function loadRepos(force){
+  const A=acct();if(!A)return[];
+  if(force)delete REPOS[A.id];
+  if(!REPOS[A.id]){const list=[];for(let pg=1;pg<=8;pg++){const r=await api(`/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member&page=${pg}`);list.push(...r);if(r.length<100)break}REPOS[A.id]=list}
+  return REPOS[A.id];
+}
+function vManage(){
+  if(!acct())return `<div class="empty">${ic('key',54)}<div>Add a GitHub account<br>to manage your repositories.</div><button class="btn blue" style="margin-top:16px" id="libadd">${ic('plus',16)}Add account</button></div>`;
+  return `<div class="card"><div class="row"><input class="in" id="mq" placeholder="Search your repositories" value="${esc(MQ)}" autocapitalize="off" spellcheck="false"><button class="btn" id="mref">${ic('refresh',16)}</button></div>
+   <button class="btn pri big" style="margin-top:10px" id="mnew">${ic('plus',18)}New repository</button></div><div id="mlist"><div class="empty"><span class="spin" style="margin:0 auto"></span></div></div>`;
+}
+function drawManage(){
+  const box=$('#mlist');if(!box)return;const A=acct(),list=REPOS[A.id]||[],q=MQ.toLowerCase();
+  const l=list.filter(r=>r.full_name.toLowerCase().includes(q)).slice(0,100);
+  box.innerHTML=l.length?l.map(r=>`<div class="card mg rc" style="--c:${r.private?'var(--amber)':'var(--green)'}" data-full="${esc(r.full_name)}"><div class="top">${ic('repo',16)}<b>${esc(r.full_name)}</b>${r.private?'<span class="badge">private</span>':'<span class="badge g">public</span>'}${r.archived?'<span class="badge">archived</span>':''}</div>
+    <div class="m">${esc(r.description||'No description')} · ${ago(new Date(r.pushed_at||r.updated_at).getTime())}</div>
+    <div class="acts"><button class="btn sm blue" data-mpush="${esc(r.full_name)}">${ic('push',14)}Push</button><button class="btn sm" data-mlib="${esc(r.full_name)}">${ic('box',14)}Library</button><button class="btn sm" data-med="${esc(r.full_name)}">${ic('edit',14)}Edit</button><button class="btn sm danger" data-mrm="${esc(r.full_name)}">${ic('trash',14)}Delete</button></div></div>`).join(''):`<div class="empty">${ic('repo',54)}<div>No repositories found</div></div>`;
+  const find=n=>list.find(r=>r.full_name===n);
+  box.querySelectorAll('[data-mpush]').forEach(b=>b.onclick=()=>{S.form.repo=b.dataset.mpush;S.form.branch='';save();go('push')});
+  box.querySelectorAll('[data-mlib]').forEach(b=>b.onclick=()=>{AC.repo=b.dataset.mlib;S.acRepo=AC.repo;save();AC.key='';AC.loaded=false;go('library')});
+  box.querySelectorAll('[data-med]').forEach(b=>b.onclick=()=>editRepoSheet(find(b.dataset.med)));
+  box.querySelectorAll('[data-mrm]').forEach(b=>b.onclick=()=>{const r=find(b.dataset.mrm);
+    confirmDel('repository '+r.full_name,'All code, issues, releases and history of this repository will be gone for good.',async()=>{
+      try{await api(`/repos/${r.full_name}`,{method:'DELETE'});REPOS[A.id]=(REPOS[A.id]||[]).filter(x=>x.id!==r.id);toast('Repository deleted','ok');drawManage()}
+      catch(e){toast(e.status===403||e.status===404?'Token needs the delete_repo permission':e.message,'err')}})});
+}
+function bManage(){
+  if(!acct()){const b=$('#libadd');if(b)b.onclick=addAccountSheet;return}
+  $('#mq').oninput=e=>{MQ=e.target.value;drawManage()};
+  $('#mnew').onclick=newRepoSheet;
+  $('#mref').onclick=async()=>{toast('Refreshing…');try{await loadRepos(true);drawManage()}catch(e){toast(e.message,'err')}};
+  loadRepos().then(drawManage).catch(e=>{const b=$('#mlist');if(b)b.innerHTML=`<div class="empty">${esc(e.message)}</div>`});
+}
+function newRepoSheet(){
+  const A=acct();
+  openSheet('New repository','plus',`<div class="lbl">Name</div><input class="in" id="nr-n" placeholder="my-project" autocapitalize="off" spellcheck="false">
+   <div class="lbl">Description (optional)</div><input class="in" id="nr-d" placeholder="What is it for?">
+   ${tog2('nr-p','Private','Only you and people you add can see it',S.s.privateRepo)}${tog2('nr-r','Add a README','Creates the first commit so the repo is not empty',true)}
+   <button class="btn pri big" style="margin-top:14px" id="nr-go">${ic('plus',18)}Create repository</button>`,b=>{
+    bindTog2(b);
+    $('#nr-go',b).onclick=async()=>{
+      const raw=$('#nr-n',b).value.trim();if(!raw)return toast('Enter a name','err');
+      let owner=A.login,name=raw;if(raw.includes('/')){[owner,name]=raw.split('/')}
+      const body={name,description:$('#nr-d',b).value,private:tg2('nr-p'),auto_init:tg2('nr-r')};
+      $('#nr-go',b).disabled=true;
+      try{const r=await api(owner===A.login?'/user/repos':`/orgs/${owner}/repos`,{method:'POST',body});delete REPOS[A.id];closeSheet();toast('Created '+r.full_name,'ok');S.form.repo=r.full_name;S.form.branch='';save();render(true)}
+      catch(e){$('#nr-go',b).disabled=false;toast(e.message,'err')}};
+  });
+}
+const T2={};
+const tog2=(id,t,d,on)=>{T2[id]=!!on;return `<div class="tg" data-t2="${id}"><div class="tx"><b>${t}</b><small>${d}</small></div><div class="sw ${on?'on':''}"></div></div>`};
+const tg2=id=>!!T2[id];
+const bindTog2=b=>b.querySelectorAll('[data-t2]').forEach(t=>t.onclick=()=>{const k=t.dataset.t2;T2[k]=!T2[k];t.querySelector('.sw').classList.toggle('on',T2[k])});
+function editRepoSheet(r){
+  const A=acct();
+  openSheet('Edit repository','edit',`<div class="lbl">Name (rename)</div><input class="in" id="er-n" value="${esc(r.name)}" autocapitalize="off" spellcheck="false">
+   <div class="lbl">Description</div><input class="in" id="er-d" value="${esc(r.description||'')}">
+   <div class="lbl">Website</div><input class="in" id="er-h" value="${esc(r.homepage||'')}" autocapitalize="off" placeholder="https://">
+   <div class="lbl">Default branch</div><input class="in" id="er-b" value="${esc(r.default_branch||'')}" autocapitalize="off" spellcheck="false">
+   ${tog2('er-p','Private','Switch visibility between private and public',r.private)}${tog2('er-a','Archived','Make the repository read-only',r.archived)}
+   <button class="btn pri big" style="margin-top:14px" id="er-go">${ic('check',18)}Save changes</button>`,b=>{
+    bindTog2(b);
+    $('#er-go',b).onclick=async()=>{
+      const name=$('#er-n',b).value.trim();if(!name)return toast('Name cannot be empty','err');
+      const body={name,description:$('#er-d',b).value,homepage:$('#er-h',b).value,private:tg2('er-p'),archived:tg2('er-a')};
+      const br=$('#er-b',b).value.trim();if(br&&br!==r.default_branch)body.default_branch=br;
+      $('#er-go',b).disabled=true;
+      try{const n=await api(`/repos/${r.full_name}`,{method:'PATCH',body});
+        if(S.form.repo===r.full_name)S.form.repo=n.full_name;if(AC.repo===r.full_name){AC.repo=n.full_name;S.acRepo=n.full_name}save();
+        delete REPOS[A.id];closeSheet();toast(n.full_name!==r.full_name?'Renamed to '+n.name:'Saved','ok');render(true)}
+      catch(e){$('#er-go',b).disabled=false;toast(e.message,'err')}};
+  });
+}
+
+/* ---------- account / profile ---------- */
+function renderProf(){
+  const A=acct(),p=$('#prof');if(!p)return;p.className=RUN?'run':'';
+  p.innerHTML=A?`<div class="av" style="background-image:url(${esc(A.avatar)})"></div><span>${esc(A.name||A.login)}</span>`:`${ic('user',20)}<span>Sign in</span>`;
+  p.onclick=profSheet;
+}
+function profSheet(){
+  const A=acct();if(!A)return addAccountSheet();
+  const others=S.accounts.filter(a=>a.id!==A.id);
+  openSheet('Account','user',`<div class="acc" style="margin-bottom:14px"><div class="av" style="width:56px;height:56px;background-image:url(${esc(A.avatar)})"></div><div class="who"><b style="font-size:16px">${esc(A.name||A.login)}</b><small>@${esc(A.login)}</small></div><span class="badge g">active</span></div>
+   <button class="btn big" id="pf-web" style="margin-bottom:8px">${ic('ext',16)}Open GitHub profile</button>
+   ${others.map(a=>`<div class="ri" data-a="${a.id}"><div class="av" style="width:28px;height:28px;background-image:url(${esc(a.avatar)})"></div><b>${esc(a.login)}</b><span class="badge">switch</span></div>`).join('')}
+   <div class="row eq" style="margin-top:12px"><button class="btn" id="pf-add">${ic('plus',16)}Add account</button><button class="btn danger" id="pf-out">${ic('trash',16)}Remove</button></div>`,b=>{
+    $('#pf-web',b).onclick=()=>Ab('openUrl','https://github.com/'+A.login);
+    b.querySelectorAll('.ri').forEach(x=>x.onclick=()=>{S.active=x.dataset.a;save();closeSheet();AC.key='';AC.loaded=false;render(true)});
+    $('#pf-add',b).onclick=()=>{closeSheet();setTimeout(addAccountSheet,380)};
+    $('#pf-out',b).onclick=()=>{setTimeout(()=>confirmDel('account @'+A.login,'The token is removed from this device. Your GitHub account is not touched.',()=>{S.accounts=S.accounts.filter(a=>a.id!==A.id);S.active=S.accounts[0]?S.accounts[0].id:null;save();render(true)}),380);closeSheet()};
+  });
+}
+
+/* ---------- UPDATER ---------- */
+let UPD=null;
+const vnum=v=>String(v||'0').replace(/^v/i,'').split(/[.+-]/).map(x=>parseInt(x)||0);
+const newer=(a,b)=>{const x=vnum(a),y=vnum(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
+const curVer=()=>Ab('version')||CFG.version||'0.0.0';
+async function checkUpdate(manual){
+  if(!CFG.repo){if(manual)toast('Update source is not set in this build','err');return}
+  try{
+    const rl=await api(`/repos/${CFG.repo}/releases/latest`);
+    const want=PLAT==='android'?/\.apk$/i:/setup.*\.exe$/i;
+    const asset=(rl.assets||[]).find(a=>want.test(a.name));
+    if(asset&&newer(rl.tag_name,curVer())){UPD={ver:rl.tag_name.replace(/^v/i,''),notes:rl.body||'',asset,name:rl.name};showUpd();if(manual)updSheet()}
+    else{UPD=null;hideUpd();if(manual)toast('You have the latest version ('+curVer()+')','ok')}
+  }catch(e){if(manual)toast('Update check failed: '+e.message,'err')}
+  renderNav();
+}
+function showUpd(){const b=$('#updbar');if(!b||!UPD)return;b.innerHTML=`${ic('refresh',20)}<div style="flex:1;min-width:0"><b>Update ${esc(UPD.ver)} is available</b><div class="hint" style="margin:0">Tap to see what's new</div></div><button class="btn blue sm" id="updgo">Update</button>`;b.classList.add('on');b.onclick=updSheet;renderNav()}
+function hideUpd(){const b=$('#updbar');if(b){b.classList.remove('on');b.innerHTML=''}}
+function updSheet(){
+  if(!UPD)return;
+  openSheet('Update '+UPD.ver,'refresh',`<div class="hint" style="margin-bottom:8px">Installed: ${esc(curVer())} → New: ${esc(UPD.ver)}</div><div class="notes">${md(UPD.notes)}</div><div id="updact" style="margin-top:16px"></div>`,()=>paintUpd());
+}
+function paintUpd(){
+  const el=$('#updact');if(!el)return;const d=DL.upd;
+  if(!d||d.state==='fail')el.innerHTML=`<button class="btn pri big" id="updstart">${ic('down',18)}Download &amp; install</button>`;
+  else if(d.state==='run')el.innerHTML=`<div class="prog"><i style="width:${Math.max(d.pct,4)}%"></i></div><div class="hint" style="text-align:center">Downloading… ${d.pct>=0?d.pct+'%':''}</div>`;
+  else el.innerHTML=`<button class="btn pri big" id="updinst">${ic('check',18)}${PLAT==='android'?'Install now':'Run installer'}</button>`;
+  const s=$('#updstart');if(s)s.onclick=()=>{startDl('upd',tok()?UPD.asset.url:UPD.asset.browser_download_url,UPD.asset.name,'application/octet-stream');paintUpd()};
+  const i=$('#updinst');if(i)i.onclick=doInstall;
+}
+function doInstall(){const d=DL.upd;if(!d||!d.uri)return;if(PLAT==='android')Ab('installApk',d.uri);else Ab('runInstaller',d.uri)}
+
+/* ---------- SETTINGS ---------- */
+const SETCATS=[['accounts','Accounts','user'],['push','Push defaults','sliders'],['notif','Notifications','bell'],['updates','Updates','refresh'],['look','Appearance','palette'],['about','About','info']];
+let SETCAT='accounts';
+const tog=(k,t,d)=>`<div class="tg" data-k="${k}"><div class="tx"><b>${t}</b><small>${d}</small></div><div class="sw ${S.s[k]?'on':''}"></div></div>`;
+const txt=(k,t,ph,type='text')=>`<div class="fld"><div class="lbl">${t}</div><input class="in" data-s="${k}" type="${type}" value="${esc(S.s[k])}" placeholder="${esc(ph||'')}" autocapitalize="off" spellcheck="false"></div>`;
+function vSettings(){
+  const cols=['#388bfd','#3fb950','#a371f7','#f0883e','#f778ba','#39c5cf'];
+  const C={};
+  C.accounts=`<div class="card"><h3>${ic('user',15)}GitHub accounts</h3>
+   ${S.accounts.map(a=>`<div class="acc" style="padding:8px 0"><div class="av" style="background-image:url(${esc(a.avatar)})"></div><div class="who"><b>${esc(a.login)}</b><small>${esc(a.scopes||'token saved')}</small></div>${a.id===(acct()||{}).id?'<span class="badge g">active</span>':`<button class="btn sm" data-use="${a.id}">Use</button>`}<button class="btn sm danger" data-rm="${a.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No account yet.</div>'}
+   <button class="btn blue big" style="margin-top:10px" id="addacc2">${ic('plus')}Add account</button>
+   <div class="hint">Use a classic token with the <b>repo</b> scope (plus <b>workflow</b> to push .github/workflows and <b>delete_repo</b> to delete repositories), or a fine-grained token with Contents, Actions, Workflows and Administration access.</div></div>${acct()?permCard():''}`;
+  C.push=`<div class="card"><h3>${ic('sliders',15)}Push defaults</h3>
+   ${txt('branch','Default branch','main')}${txt('message','Default commit message','Update from GITLIB')}${txt('ignore','Ignored names (comma separated)','node_modules,.git')}
+   ${tog('stripRoot','Strip ZIP root folder','If everything is inside one folder in the ZIP, upload its contents')}
+   ${tog('deleteRemoved','Remove deleted files','Delete repo files that are missing from the source (shown as REMOVED)')}
+   ${tog('autoCreate','Create repo if missing','Creates the repository when it does not exist')}
+   ${tog('privateRepo','New repos are private','Used when creating a repository')}
+   ${tog('confirmPush','Ask before pushing','Show a confirmation sheet')}
+   ${txt('concurrency','Parallel uploads (1-8)','4','number')}${txt('maxMB','Max file size (MB)','50','number')}${txt('recentLimit','History size','30','number')}</div>
+   <div class="card"><h3>${ic('edit',15)}Commit author (optional)</h3>${txt('committerName','Name','Your name')}${txt('committerEmail','Email','you@example.com')}</div>`;
+  C.notif=`<div class="card"><h3>${ic('bell',15)}Notifications &amp; background</h3>
+   ${tog('notify','Notifications','Notify when a push or build finishes')}
+   ${PLAT==='android'?tog('keepAlive','Keep pushing in background','Runs until the app is fully closed'):''}
+   ${PLAT==='android'?tog('autoApk','Auto-download build APK','After a push, wait for the GitHub build and save the APK to Downloads'):''}</div>`;
+  C.updates=`<div class="card"><h3>${ic('refresh',15)}Updates</h3><div class="hint" style="margin:0 0 8px">Installed version: <b>${esc(curVer())}</b>${UPD?` · new: <b>${esc(UPD.ver)}</b>`:''}</div>
+   ${tog('autoUpdate','Check for updates automatically','Looks for a newer release when the app opens')}
+   <button class="btn blue big" style="margin-top:12px" id="updchk">${ic('refresh',16)}${UPD?'See update '+esc(UPD.ver):'Check for updates'}</button></div>`;
+  C.look=`<div class="card"><h3>${ic('palette',15)}Appearance</h3>
+   <div class="fld"><div class="lbl">Accent color</div><div class="sw-colors">${cols.map(c=>`<i data-c="${c}" class="${S.s.accent===c?'on':''}" style="background:${c}"></i>`).join('')}</div></div>
+   ${tog('anim','Animations','Turn off for a calmer interface')}</div>`;
+  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''}. Tokens are stored only on this device and sent only to api.github.com.</div>
+   <button class="btn danger big" style="margin-top:12px" id="wipe">${ic('trash',16)}Erase all app data</button></div>`;
+  if(!isDesk())return SETCATS.map(c=>C[c[0]]).join('');
+  return `<div class="setwrap span2"><div class="setnav">${SETCATS.map(c=>`<button data-sc="${c[0]}" class="${SETCAT===c[0]?'on':''}">${ic(c[2],17)}${c[1]}</button>`).join('')}</div><div class="setbody">${C[SETCAT]}</div></div>`;
+}
+function bSettings(){
+  const v=$('#view'),q=s=>v.querySelector(s);
+  v.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{SETCAT=b.dataset.sc;render()});
+  const aa=q('#addacc2');if(aa)aa.onclick=addAccountSheet;
+  v.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{S.active=b.dataset.use;save();AC.key='';AC.loaded=false;render()});
+  v.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const a=S.accounts.find(x=>x.id===b.dataset.rm);confirmDel('account @'+a.login,'The token is removed from this device.',()=>{S.accounts=S.accounts.filter(x=>x.id!==a.id);if(S.active===a.id)S.active=S.accounts[0]?S.accounts[0].id:null;save();render()})});
+  v.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;if(!k)return;S.s[k]=!S.s[k];save();t.querySelector('.sw').classList.toggle('on',S.s[k]);applyTheme()});
+  v.querySelectorAll('[data-s]').forEach(i=>i.oninput=()=>{const k=i.dataset.s;let val=i.value;if(i.type==='number'){val=Math.min(k==='concurrency'?8:9999,Math.max(1,+val||1))}S.s[k]=val;save()});
+  v.querySelectorAll('[data-c]').forEach(c=>c.onclick=()=>{S.s.accent=c.dataset.c;save();applyTheme();v.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===c))});
+  v.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>Ab(b.dataset.ask));
+  const uc=q('#updchk');if(uc)uc.onclick=()=>UPD?updSheet():checkUpdate(true);
+  const w=q('#wipe');if(w)w.onclick=()=>confirmDel('ALL app data','This removes every token, the push history and all settings from this device.',()=>{localStorage.removeItem('gd');location.reload()});
 }
 
 /* run details + live logs */
@@ -786,10 +1144,10 @@ async function showLog(O,jid){
 
 /* watch the build after a push, then fetch the APK */
 function startWatch(o,r,sha){
-  if(!S.s.autoApk&&!S.s.notify)return;
+  if(!(PLAT==='android'&&S.s.autoApk)&&!S.s.notify)return;
   WATCH={o,r,sha,t0:Date.now(),seen:false};
   if(S.s.keepAlive)Ab('startKeepAlive','Watching build of '+o+'/'+r,'Waiting for GitHub Actions…');
-  if(!AC.repo||TAB!=='actions'){AC.repo=o+'/'+r;S.acRepo=AC.repo;save();AC.runs=[];AC.rel=[];AC.loaded=false}
+  if(!AC.repo||TAB!=='library'){AC.repo=o+'/'+r;S.acRepo=AC.repo;save();AC.runs=[];AC.rel=[];AC.loaded=false}
 }
 function endWatch(){WATCH=null;Ab('stopKeepAlive')}
 async function autoApk(p){
@@ -809,25 +1167,65 @@ async function tick(){
       if(run&&run.status==='completed'){
         endWatch();
         if(run.conclusion==='success'){
-          let got=false;if(S.s.autoApk)got=await autoApk(p);
+          let got=false;if(S.s.autoApk&&PLAT==='android')got=await autoApk(p);
           if(S.s.notify)Ab('notifyDone','Build finished',`${p.o}/${p.r}: build #${run.run_number} succeeded`+(got?'. Downloading the APK…':''));
         }else if(S.s.notify)Ab('notifyDone','Build failed',`${p.o}/${p.r}: build #${run.run_number} ${stTxt(stOf(run))}. Open Actions for the log.`);
       }
     }catch(e){}
   }
   const quiet=!(document.activeElement&&document.activeElement.matches('input'));
-  if(TAB==='actions'&&AC.loaded&&!sheetOpen&&(WATCH||AC.runs.some(r=>r.status!=='completed')))await acLoad();
-  else if(WATCH&&TAB==='actions'&&quiet&&!sheetOpen)render();
+  if(TAB==='library'&&AC.loaded&&!sheetOpen&&(WATCH||AC.runs.some(r=>r.status!=='completed')))await acRuns();
+  else if(WATCH&&TAB==='library'&&quiet&&!sheetOpen)render();
   if(OPENRUN&&sheetOpen&&OPENRUN.run&&OPENRUN.run.status!=='completed')loadRun(OPENRUN);
 }
 setInterval(tick,6000);
 loadPerms();
 
+
+/* ---------- splash (2.0 s, one clock): tiles fly in & snap together -> cat forms -> only the cat pulses ---------- */
+function runSplash(){
+  const sp=$('#splash'),app=$('#app');if(!sp){app&&app.classList.remove('pre');return}
+  const cl=x=>Math.max(0,Math.min(1,x)),eo=t=>1-Math.pow(1-t,3),eio=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const bk=t=>{const c=1.9,d=c+1;return 1+d*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
+  const A=[...sp.querySelectorAll('#spA rect')],F=[...sp.querySelectorAll('feGaussianBlur')],B=$('#spB'),O=$('#spo'),T=$('#sptx'),LW=sp.querySelector('.lw');
+  const from=[[-40,-40],[40,-40],[-40,40],[40,40]];
+  const t0=performance.now();let done=false;
+  const end=()=>{if(done)return;done=true;sp.remove();app.classList.remove('pre');app.style.opacity=''};
+  (function frame(now){
+    const t=now-t0;
+    // 1) the four tiles slide in and snap together (small overshoot = they "click")
+    A.forEach((r,i)=>{const p=cl((t-i*60)/620),m=bk(p);r.setAttribute('transform',`translate(${(from[i][0]*(1-m)).toFixed(2)} ${(from[i][1]*(1-m)).toFixed(2)})`);r.setAttribute('opacity',eo(cl(p*2.2)).toFixed(3));F[i].setAttribute('stdDeviation',((1-eo(p))*4.2).toFixed(2))});
+    // 2) once joined, the tiles take the cat shape
+    const q=eio(cl((t-740)/300));B.setAttribute('opacity',q.toFixed(3));$('#spA').setAttribute('opacity',(1-q).toFixed(3));
+    // 3) only the cat pulses (two beats: scale + brightness, nothing else around it)
+    const u=cl((t-1000)/720),pw=Math.pow(Math.sin(u*Math.PI*2),2)*(u<1?1:0),s=1+.085*pw;
+    B.setAttribute('transform',`translate(12 12) scale(${s.toFixed(4)}) translate(-12 -12)`);
+    O.setAttribute('fill','#fff');O.setAttribute('opacity',(.55*pw).toFixed(3));
+    const tt=eo(cl((t-1000)/500));
+    T.style.opacity=tt.toFixed(3);T.style.transform=`translateY(${((1-tt)*14).toFixed(2)}px)`;T.style.filter=`blur(${((1-tt)*8).toFixed(2)}px)`;
+    const ex=eio(cl((t-1700)/300));
+    sp.style.opacity=(1-ex).toFixed(3);app.style.opacity=ex.toFixed(3);
+    if(t<2000)requestAnimationFrame(frame);else end();
+  })(t0);
+  setTimeout(end,2150);
+}
+
 /* ---------- boot ---------- */
+if(PLAT==='windows'||(PLAT==='web'&&window.matchMedia('(min-width:900px)').matches))document.body.classList.add('desk');
 applyTheme();
-$('#splogo').innerHTML=logo();$('#tlogo').innerHTML=logo();
-setTimeout(()=>$('#splash').classList.add('off'),700);
+$('#tlogo').innerHTML=logo();$('#slogo').innerHTML=logo();
+$('#sbver').textContent='v'+curVer();
+if(PLAT==='windows'){
+  document.addEventListener('mousedown',e=>{if(e.button!==0||e.target.closest('button,input,textarea,a,#prof,#wc,#side-nav'))return;if(e.target.closest('#title,#side'))Ab('win','drag')});
+  document.addEventListener('dblclick',e=>{if(!e.target.closest('button,input,#prof,#wc,#side-nav')&&e.target.closest('#title,#side'))Ab('win','max')});
+  window.addEventListener('focus',()=>window.onResumeApp&&window.onResumeApp());
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheetOpen)closeSheet()});
+}
+$('#w-min').onclick=()=>Ab('win','min');$('#w-max').onclick=()=>Ab('win','max');$('#w-cl').onclick=()=>Ab('win','close');
 render();
+runSplash();
+setTimeout(()=>{if(S.s.autoUpdate)checkUpdate()},3200);
+setInterval(()=>{if(S.s.autoUpdate)checkUpdate()},30*60000);
 </script>
 </body>
 </html>

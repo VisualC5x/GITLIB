@@ -1,0 +1,1 @@
+window.CFG={repo:"",version:""};

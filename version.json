@@ -1,0 +1,18 @@
+{
+  "version": "2.1.0",
+  "added": [
+    "Windows 64-bit app with its own modern installer (GITLIB-Setup.exe): animated, same dark theme, per-user install with no admin prompt, Start menu and desktop shortcuts, clean uninstall",
+    "Desktop layout for Windows: custom title bar with window controls, side bar, two-column Push page and a Settings page with its own category list",
+    "Both apps update themselves: the Windows app downloads the new installer and runs it in update mode, Android downloads and installs the new APK",
+    "Library: every file of a release can now be deleted one by one (with confirmation), next to download",
+    "Windows notifications with the gray 4-block app icon",
+    "Windows downloads get Run and Show-in-folder buttons",
+    "Bigger splash logo and title, still exactly 2 seconds"
+  ],
+  "fixed": [
+    "Release notes now list the exact version, what was added and what was fixed",
+    "Auto-download of build APKs is only offered on Android",
+    "Window focus refreshes the Library and update check on Windows",
+    "Esc closes dialogs on Windows"
+  ]
+}

@@ -2,3 +2,7 @@
 build/
 local.properties
 .idea/
+windows/**/bin/
+windows/**/obj/
+windows/Installer/payload.zip
+out/

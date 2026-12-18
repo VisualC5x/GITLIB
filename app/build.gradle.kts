@@ -11,8 +11,8 @@ android {
         applicationId = "com.gitdrop.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = (project.findProperty("appVersionCode") as String? ?: "3").toInt()
+        versionName = (project.findProperty("appVersionName") as String? ?: "2.0.0")
     }
 
     signingConfigs {
