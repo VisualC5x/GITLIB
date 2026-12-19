@@ -1,16 +1,15 @@
 {
-  "version": "2.4.0",
+  "version": "2.5.0",
   "added": [
-    "Final: README images with relative paths load, simple HTML in README is cleaned, Blame and Copy link (with line) buttons, folders with 1000+ entries load through the git tree, last-commit column for 60 rows",
-    "Part 2: View now shows the last commit message and time for every file and folder",
-    "Part 2: syntax colors (GitHub dark) for JS/TS/JSON/HTML/CSS/Python/Kotlin/C#/Java/YAML/shell, GitHub-style Markdown (tables, task lists, code blocks)",
-    "Part 2: rename/move, delete (files and whole folders), new folder, upload files or a folder, all as single commits",
-    "Part 2: file and folder history, Find / go to line (:25), click a line number to mark it, repo header with stars, forks, language bar, clone URL and Issues / Pull requests / Actions shortcuts",
-    "Part 2: unsaved-changes warning, Ctrl+S to commit, Tab key in the editor, Esc closes the editor",
-    "Part 2: 60 second folder cache, up to 300 branches, download folder is tested for write access, new cat size in Installer and Android icon"
+    "Settings > Backup: back up accounts, settings and history into one .gitlib file and restore it later or on another device",
+    "Designed buttons for choosing ZIP files, folders and backups",
+    "Windows installer: loading now matches the app (four round pieces, then the cat pulses in the same spot), blue \"Setup\" next to the version, red Install button, dark rounded window",
+    "Windows app: dark rounded window with no white border",
+    "Updates always come from the latest release of github.com/VisualC5x/GITLIB; after a Windows update the icon is refreshed on shortcuts and taskbar",
+    "Creator shown as VisualC5 (LNTB017) in About and in the exe properties"
   ],
   "fixed": [
-    "Images in View no longer depend on blob: URLs",
-    "Download folder that cannot be written now shows an error instead of failing later"
+    "White border around the Windows app window",
+    "Installer loading animation did not match the app loading"
   ]
 }

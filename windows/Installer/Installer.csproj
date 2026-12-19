@@ -11,10 +11,12 @@
     <RootNamespace>GITLIBSetup</RootNamespace>
     <ApplicationIcon>..\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Product>GITLIB</Product>
-    <Company>VisualC5</Company>
+    <Company>VisualC5 (LNTB017)</Company>
+    <Authors>VisualC5 (LNTB017)</Authors>
+    <Copyright>VisualC5 (LNTB017)</Copyright>
     <Description>GITLIB Setup</Description>
     <DebugType>none</DebugType>
   </PropertyGroup>

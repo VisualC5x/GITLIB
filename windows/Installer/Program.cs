@@ -139,6 +139,14 @@ namespace GITLIBSetup
             st.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
         }
 
+        [DllImport("shell32.dll")] static extern void SHChangeNotify(int evt, uint flags, IntPtr a, IntPtr b);
+        /// <summary>Makes Explorer reload icons so the new app icon shows on shortcuts, taskbar and Start right after an update.</summary>
+        public static void RefreshIcons()
+        {
+            try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
+            try { Process.Start(new ProcessStartInfo("ie4uinit.exe", "-show") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
+        }
+
         public static string StartMenuLnk()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk");
@@ -159,7 +167,7 @@ namespace GITLIBSetup
         enum Page { Welcome, Installing, Done, Error, UnWelcome, UnWorking, UnDone }
         Page page = Page.Welcome;
 
-        class Btn { public Rectangle R; public string Text; public bool Primary, Danger; public Action Click; public float Hov; public bool Over; }
+        class Btn { public Rectangle R; public string Text; public bool Primary, Danger, Ok; public Action Click; public float Hov; public bool Over; }
         class Chk { public Rectangle R; public string Text; public bool On; }
         readonly List<Btn> btns = new List<Btn>();
         readonly List<Chk> chks = new List<Chk>();
@@ -178,6 +186,22 @@ namespace GITLIBSetup
         Rectangle closeR = new Rectangle(0, 0, 0, 0); bool closeOver;
 
         const int W = 780, H = 500;
+        const int RADIUS = 8;
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+        [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int corner = 3; bool nat = DwmSetWindowAttribute(Handle, 33, ref corner, 4) == 0;
+                if (nat) { int col = 0x00090401; DwmSetWindowAttribute(Handle, 34, ref col, 4); }
+                else SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, W + 1, H + 1, RADIUS * 2, RADIUS * 2), true);
+            }
+            catch { }
+        }
 
         public SetupForm(string[] args)
         {
@@ -231,7 +255,7 @@ namespace GITLIBSetup
                     break;
                 case Page.Done:
                     chks.Add(new Chk { R = new Rectangle(cx - 100, 372, 220, 24), Text = "Launch GITLIB", On = launchAfter });
-                    btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = "Finish", Primary = true, Click = Finish });
+                    btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = "Finish", Primary = true, Ok = true, Click = Finish });
                     break;
                 case Page.Error:
                     btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = "Close", Click = delegate { Close(); } });
@@ -242,7 +266,7 @@ namespace GITLIBSetup
                     btns.Add(new Btn { R = new Rectangle(cx + 4, 438, 126, 46), Text = "Uninstall", Danger = true, Click = StartUninstall });
                     break;
                 case Page.UnDone:
-                    btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = "Close", Primary = true, Click = delegate { Close(); } });
+                    btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = "Close", Primary = true, Ok = true, Click = delegate { Close(); } });
                     break;
             }
             Invalidate();
@@ -311,7 +335,7 @@ namespace GITLIBSetup
         // 0..1 how visible the UI below the logo is (intro on first page, quick fade on later pages)
         float UiAlpha()
         {
-            if (page == Page.Welcome || page == Page.UnWelcome) return EO(Cl((Now - 1650) / 450.0));
+            if (page == Page.Welcome || page == Page.UnWelcome) return EO(Cl((Now - 1500) / 400.0));
             return EO(Cl(PT / 350.0));
         }
 
@@ -336,15 +360,15 @@ namespace GITLIBSetup
             DrawBackdrop(g, t);
 
             // logo block
-            float introEnd = EIO(Cl((t - 1500) / 450.0));
-            bool introDone = (page != Page.Welcome && page != Page.UnWelcome) || t > 1950;
+            
+            bool introDone = (page != Page.Welcome && page != Page.UnWelcome) || t > 1750;
             float logoSize = 185; float lx = W / 2f, ly = 128;
             float lift = 0; // logo stays put, UI fades in beneath
             DrawLogo(g, lx, ly + lift, logoSize, introDone ? 5000 : t);
 
             // title
-            float tt = introDone ? 1 : EO(Cl((t - 880) / 540.0));
-            float pulse = introDone ? 0 : (float)Math.Sin(Cl((t - 1280) / 420.0) * Math.PI);
+            float tt = introDone ? 1 : EO(Cl((t - 760) / 420.0));
+            float pulse = 0;
             using (var f = new Font("Segoe UI", 34f, FontStyle.Bold, GraphicsUnit.Pixel))
             {
                 string title = Program.Uninstall ? "Uninstall" : "GITLIB";
@@ -359,7 +383,7 @@ namespace GITLIBSetup
             DrawPage(g, ui);
 
             // close button + border
-            using (var p = new Pen(BORDER)) g.DrawRectangle(p, 0, 0, W - 1, H - 1);
+            using (var gp = Round(new RectangleF(0, 0, W - 1, H - 1), RADIUS)) using (var p = new Pen(BORDER)) g.DrawPath(p, gp);
             if (closeOver) using (var br = new SolidBrush(Color.FromArgb(200, 229, 72, 77))) g.FillRectangle(br, closeR.X, 1, closeR.Width - 1, closeR.Height);
             using (var p = new Pen(closeOver ? Color.White : MUTED, 1.3f))
             {
@@ -416,26 +440,30 @@ namespace GITLIBSetup
             g.RotateTransform(-14, MatrixOrder.Prepend); // rotation about (12,12) because of the translate above
 
             float[][] from = { new float[] { -36, -36 }, new float[] { 36, -36 }, new float[] { -36, 36 }, new float[] { 36, 36 } };
-            float[][] pos = { new float[] { 0, 0 }, new float[] { 12.65f, 0 }, new float[] { 0, 12.65f }, new float[] { 12.65f, 12.65f } };
+            // same four round pieces as the app loader: quarter discs, centre of each piece at the middle, 2.3 unit gap
+            float[][] ctr = { new float[] { 11.35f, 11.35f }, new float[] { 12.65f, 11.35f }, new float[] { 11.35f, 12.65f }, new float[] { 12.65f, 12.65f } };
+            float[] start = { 180, 270, 90, 0 };
             Color[] cols = { Color.FromArgb(0xF2, 0x50, 0x22), Color.FromArgb(0x7F, 0xBA, 0x00), Color.FromArgb(0x00, 0xA4, 0xEF), Color.FromArgb(0xFF, 0xB9, 0x00) };
-            float q = EIO(Cl((t - 520) / 380.0));
+            float q = EIO(Cl((t - 760) / 300.0));
             for (int i = 0; i < 4; i++)
             {
-                float p = EO(Cl((t - i * 70) / 560.0));
-                float al = p * (1 - q);
+                float p = EO(Cl((t - i * 60) / 640.0));
+                float al = Cl(p * 2) * (1 - q);
                 if (al <= 0.003f) continue;
                 float ox = from[i][0] * (1 - p), oy = from[i][1] * (1 - p);
-                float blur = (1 - p) * 4.6f; // soft halo emulates the blur-in
-                var rc = new RectangleF(pos[i][0] + ox, pos[i][1] + oy, 11.35f, 11.35f);
+                float blur = (1 - p) * 4.4f; // soft halo emulates the blur-in
+                const float R = 11.35f;
                 if (blur > 0.2f)
                 {
                     for (int k = 3; k >= 1; k--)
                     {
-                        var rr = rc; rr.Inflate(blur * k / 3f, blur * k / 3f);
-                        using (var gp = Round(rr, 1.2f + blur / 2)) using (var b = new SolidBrush(A(cols[i], al * 0.18f))) g.FillPath(b, gp);
+                        float ex = blur * k / 3f;
+                        using (var b = new SolidBrush(A(cols[i], al * 0.18f)))
+                            g.FillPie(b, ctr[i][0] + ox - R - ex, ctr[i][1] + oy - R - ex, 2 * (R + ex), 2 * (R + ex), start[i], 90);
                     }
                 }
-                using (var gp = Round(rc, 1.2f)) using (var b = new SolidBrush(A(cols[i], al * (1 - Math.Min(1, blur / 5f) * .6f)))) g.FillPath(b, gp);
+                using (var b = new SolidBrush(A(cols[i], al)))
+                    g.FillPie(b, ctr[i][0] + ox - R, ctr[i][1] + oy - R, 2 * R, 2 * R, start[i], 90);
             }
             g.Restore(st);
 
@@ -459,7 +487,7 @@ namespace GITLIBSetup
             }
             if (q > 0.003f) DrawAlpha(g, logoFull, dest, q * cA);
 
-            float pw = (float)Math.Sin(Cl((t - 700) / 720.0) * Math.PI);
+            float pw = (float)Math.Sin(Cl((t - 1060) / 620.0) * Math.PI);
             if (pw > 0.003f)
             {
                 // blue -> white glow behind and an overlay on the shape
@@ -478,7 +506,7 @@ namespace GITLIBSetup
                 DrawTint(g, logoMask, dest, Color.FromArgb(rr2, gg, bb), .88f * pw);
             }
             // soft idle breathing once the intro is done
-            if (t >= 2000 && (page == Page.Welcome || page == Page.UnWelcome))
+            if (t >= 1750 && (page == Page.Welcome || page == Page.UnWelcome))
             {
                 float br = (float)(0.5 + 0.5 * Math.Sin(Now / 900.0));
                 DrawTint(g, logoMask, dest, Color.FromArgb(150, 200, 255), .10f * br);
@@ -521,7 +549,17 @@ namespace GITLIBSetup
             switch (page)
             {
                 case Page.Welcome:
-                    Txt(g, "Version " + Core.Version(), 14, A(MUTED, ui), cx, 272 + sh);
+                    {
+                        string a1 = "Setup", a2 = "   ·   Version " + Core.Version();
+                        using (var f = new Font("Segoe UI", 14f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        using (var f2 = new Font("Segoe UI", 14f, GraphicsUnit.Pixel))
+                        {
+                            float w1 = g.MeasureString(a1, f, 400, StringFormat.GenericTypographic).Width, w2 = g.MeasureString(a2, f2, 400, StringFormat.GenericTypographic).Width;
+                            float x0 = cx - (w1 + w2) / 2;
+                            using (var b1 = new SolidBrush(A(ACC, ui))) g.DrawString(a1, f, b1, x0, 272 + sh, StringFormat.GenericTypographic);
+                            using (var b2 = new SolidBrush(A(MUTED, ui))) g.DrawString(a2, f2, b2, x0 + w1, 272 + sh, StringFormat.GenericTypographic);
+                        }
+                    }
                     Txt(g, "Push ZIPs and folders to GitHub, browse every Release and Artifact,\nand manage your repositories. Fast, on your desktop.", 15, A(TXT, ui * .9f), cx, 296 + sh, FontStyle.Regular, 640);
                     DrawPathRow(g, ui);
                     break;
@@ -616,7 +654,8 @@ namespace GITLIBSetup
             using (var gp = Round(r, 9))
             {
                 Color c1, c2;
-                if (b.Primary) { c1 = Color.FromArgb(46, 160, 67); c2 = Color.FromArgb(35, 134, 54); }
+                if (b.Ok) { c1 = Color.FromArgb(46, 160, 67); c2 = Color.FromArgb(35, 134, 54); }
+                else if (b.Primary) { c1 = Color.FromArgb(232, 62, 58); c2 = Color.FromArgb(190, 38, 38); }
                 else if (b.Danger) { c1 = Color.FromArgb(218, 54, 51); c2 = Color.FromArgb(178, 40, 40); }
                 else { c1 = Color.FromArgb(33, 40, 51); c2 = Color.FromArgb(28, 35, 48); }
                 int lift = (int)(b.Hov * 18);
@@ -699,6 +738,7 @@ namespace GITLIBSetup
                 try { File.Copy(Application.ExecutablePath, un, true); } catch { }
                 try { Core.MakeShortcut(Core.StartMenuLnk(), exe, dir); } catch { }
                 try { if (desk) Core.MakeShortcut(Core.DesktopLnk(), exe, dir); else if (File.Exists(Core.DesktopLnk())) File.Delete(Core.DesktopLnk()); } catch { }
+                Core.RefreshIcons();
 
                 Prog(96, "Registering the app…");
                 using (var k = Registry.CurrentUser.CreateSubKey(Core.UninstKey))

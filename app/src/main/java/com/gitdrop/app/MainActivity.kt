@@ -163,7 +163,7 @@ class MainActivity : Activity() {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "application/json", "text/plain"))
                 addFlags(flags)
             }
             startActivityForResult(i, REQ_ZIP)
@@ -254,6 +254,26 @@ class MainActivity : Activity() {
                 runJs("window.onHttp&&window.onHttp($o)")
             }.start()
         }
+
+        /** Saves a text file (the app backup) into Downloads/GITLIB and returns where it went. */
+        @JavascriptInterface
+        fun saveText(name: String, text: String): String = try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (Build.VERSION.SDK_INT >= 29) {
+                val cv = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/GITLIB")
+                }
+                val u = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)!!
+                contentResolver.openOutputStream(u)!!.use { it.write(bytes) }
+                "Download/GITLIB/$name"
+            } else {
+                val f = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
+                FileOutputStream(f).use { it.write(bytes) }
+                f.absolutePath
+            }
+        } catch (e: Exception) { "" }
 
         /** Saves a release asset or artifact into Downloads/GITLIB. */
         @JavascriptInterface

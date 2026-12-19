@@ -406,6 +406,18 @@ body.desk .setnav{max-height:calc(100vh - 150px);overflow-y:auto}
 .vwmd .mdt{border-collapse:collapse;margin-bottom:14px}.vwmd .mdt th,.vwmd .mdt td{border:1px solid var(--border);padding:6px 13px}.vwmd .mdt tr:nth-child(2n){background:var(--panel)}
 .vwmd hr{border:0;border-top:1px solid var(--border);margin:20px 0}
 .vwmd ul,.vwmd ol{padding-left:2em}
+
+/* designed file chooser + backup buttons */
+.srcb,.bkb{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:linear-gradient(180deg,var(--panel2),var(--bg));color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset;cursor:pointer}
+.srcb small,.bkb small{font-size:11px;font-weight:500;color:var(--muted)}
+.srcb svg,.bkb svg{width:30px;height:30px;padding:9px;box-sizing:content-box;border-radius:12px;background:rgba(56,139,253,.14);color:var(--accent);transition:transform .25s,background .2s}
+.srcb:hover,.bkb:hover{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,139,253,.14)}
+.srcb:hover svg,.bkb:hover svg{transform:translateY(-2px) scale(1.05);background:rgba(56,139,253,.24)}
+.srcb::after,.bkb::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);transform:skewX(-20deg);transition:left .6s}
+.srcb:hover::after,.bkb:hover::after{left:130%}
+.bkgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bkb{padding:16px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;transition:.2s}
+.bkb:active{transform:scale(.96)}
 </style>
 </head>
 <body dir="ltr" style="direction:ltr">
@@ -770,7 +782,7 @@ function vPush(){
     <input class="in" id="f-msg" placeholder="${esc(S.s.message)}" value="${esc(f.message)}">
   </div>
   <div class="card"><h3>${ic('file',15)}Source</h3>
-    <div class="src"><button class="srcb ${src&&src.kind==='zip'?'on':''}" id="pzip">${ic('zip',30)}<b>ZIP file</b></button><button class="srcb ${src&&src.kind==='folder'?'on':''}" id="pdir">${ic('folder',30)}<b>Folder</b></button></div>
+    <div class="src"><button class="srcb ${src&&src.kind==='zip'?'on':''}" id="pzip">${ic('zip',30)}<b>ZIP file</b><small>Choose a .zip</small></button><button class="srcb ${src&&src.kind==='folder'?'on':''}" id="pdir">${ic('folder',30)}<b>Folder</b><small>Choose a folder</small></button></div>
     ${src?`<div class="picked">${ic(src.kind==='zip'?'zip':'folder',16)}<b>${esc(src.name)}</b><button id="clrsrc">${ic('x',16)}</button></div>`:`<div class="hint">Pick a ZIP or a whole folder. Only changed files get uploaded.</div>`}
   </div>
   <div class="span2"><button class="btn big" id="prev" style="margin-bottom:10px" ${RUN?'disabled':''}>${ic('eye',18)}Preview changes</button>
@@ -921,7 +933,7 @@ const DL={},DLM={},HT={};let _hid=0;
 window.onHttp=o=>{const h=HT[o.id];if(h){delete HT[o.id];h(o)}};
 const nhttp=(url,accept)=>new Promise(res=>{const id=++_hid;HT[id]=res;Ab('httpText',id,url,tok(),accept||'')});
 function loadPerms(){try{AC.perm=JSON.parse(Ab('perms')||'{}')}catch(e){AC.perm={}}}
-window.onResumeApp=()=>{loadPerms();if(CFG.repo&&S.s.autoUpdate)checkUpdate();if(TAB==='library'&&!sheetOpen&&idle())render()};
+window.onResumeApp=()=>{loadPerms();if(S.s.autoUpdate)checkUpdate();if(TAB==='library'&&!sheetOpen&&idle())render()};
 const stOf=r=>r.status==='completed'?(r.conclusion||'neutral'):r.status;
 const stIco=st=>st==='in_progress'?catLoad(16,1):`<span class="si ${st}">${st==='success'?'✓':st==='failure'||st==='timed_out'?'✕':st==='cancelled'||st==='skipped'?'–':'•'}</span>`;
 const stTxt=st=>({success:'success',failure:'failed',cancelled:'cancelled',in_progress:'running',queued:'queued',skipped:'skipped',timed_out:'timed out',pending:'pending',waiting:'waiting',neutral:'done'})[st]||st;
@@ -1137,14 +1149,15 @@ function profSheet(){
 }
 
 /* ---------- UPDATER ---------- */
+function UPDREPO(){return CFG.repo||'VisualC5x/GITLIB'}
 let UPD=null;
 const vnum=v=>String(v||'0').replace(/^v/i,'').split(/[.+-]/).map(x=>parseInt(x)||0);
 const newer=(a,b)=>{const x=vnum(a),y=vnum(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
 const curVer=()=>Ab('version')||CFG.version||'0.0.0';
 async function checkUpdate(manual){
-  if(!CFG.repo){if(manual)toast('Update source is not set in this build','err');return}
+  
   try{
-    const rl=await api(`/repos/${CFG.repo}/releases/latest`);
+    const rl=await api(`/repos/${UPDREPO()}/releases/latest`);
     const want=PLAT==='android'?/\.apk$/i:/setup.*\.exe$/i;
     const asset=(rl.assets||[]).find(a=>want.test(a.name));
     if(asset&&newer(rl.tag_name,curVer())){UPD={ver:rl.tag_name.replace(/^v/i,''),notes:rl.body||'',asset,name:rl.name};showUpd();if(manual)updSheet()}
@@ -1491,7 +1504,7 @@ function bView(){
 }
 
 /* ---------- SETTINGS ---------- */
-const SETCATS=[['accounts','Accounts','user'],['push','Push defaults','sliders'],['notif','Notifications','bell'],['updates','Updates','refresh'],['layout','Layout','sliders'],['downloads','Downloads','down'],['about','About','info']];
+const SETCATS=[['accounts','Accounts','user'],['push','Push defaults','sliders'],['notif','Notifications','bell'],['updates','Updates','refresh'],['layout','Layout','sliders'],['downloads','Downloads','down'],['backup','Backup','zip'],['about','About','info']];
 let SETCAT='accounts';
 let DLDIR=(PLAT==='windows'&&Ab('getDlDir'))||'';
 window.onDlDir=p=>{DLDIR=p;if(TAB==='settings'&&idle())render()};
@@ -1531,7 +1544,10 @@ function vSettings(){
    <div class="hint" style="margin:0 0 8px">Releases, artifacts and files you download are saved here.</div>
    <div class="in" id="dl-path" style="font:12.5px var(--mono);word-break:break-all;-webkit-user-select:text;user-select:text">${esc(DLDIR||'')}</div>
    <div class="row" style="margin-top:10px;gap:8px"><button class="btn blue" id="dl-pick">${ic('folder',16)}Change folder</button><button class="btn" id="dl-open">${ic('folder',16)}Open</button><button class="btn" id="dl-reset">${ic('refresh',16)}Default</button></div></div>`;
-  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''} · by VisualC5. Tokens are stored only on this device and sent only to api.github.com.</div>
+  C.backup=`<div class="card"><h3>${ic('zip',15)}Backup &amp; restore</h3>
+   <div class="hint" style="margin:0 0 10px">Saves your accounts, settings and push history into one <b>.gitlib</b> file. Upload that file later (or on another device) to get everything back. The file contains your tokens, so keep it private.</div>
+   <div class="bkgrid"><button class="bkb" id="bk-save">${ic('down',26)}<b>Back up data</b><small>Save a .gitlib file</small></button><button class="bkb" id="bk-load">${ic('zip',26)}<b>Restore data</b><small>Choose a .gitlib file</small></button></div></div>`;
+  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''} · by VisualC5 (LNTB017). Tokens are stored only on this device and sent only to api.github.com.</div>
    <button class="btn danger big" style="margin-top:12px" id="wipe">${ic('trash',16)}Erase all app data</button></div>`;
   if(!isDesk())return CATS.map(c=>C[c[0]]).join('');
   return `<div class="setwrap span2"><div class="setnav">${CATS.map(c=>`<button data-sc="${c[0]}" class="${SETCAT===c[0]?'on':''}">${ic(c[2],17)}${c[1]}</button>`).join('')}</div><div class="setbody">${C[SETCAT]}</div></div>`;
@@ -1552,6 +1568,8 @@ function bSettings(){
   const dr=q('#dl-reset');if(dr)dr.onclick=()=>Ab('setDlDir','');
   v.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>Ab(b.dataset.ask));
   const uc=q('#updchk');if(uc)uc.onclick=()=>UPD?updSheet():checkUpdate(true);
+  const bs=q('#bk-save');if(bs)bs.onclick=()=>{try{const d=new Date(),z=n=>String(n).padStart(2,'0');const nm='GITLIB-backup-'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+'.gitlib';const out=Ab('saveText',nm,JSON.stringify({app:'GITLIB',v:1,time:d.toISOString(),data:localStorage.getItem('gd')||'{}'}));toast(out?'Backup saved: '+out:'Backup failed','ok')}catch(e){toast('Backup failed: '+e.message,'err')}};
+  const bl=q('#bk-load');if(bl)bl.onclick=()=>{PICK_CB=async f=>{if(!f)return;try{const r=await fetch('/__file?u='+encodeURIComponent(f.uri));if(!r.ok)throw new Error('Cannot read the file');const o=JSON.parse(await r.text());if(!o||o.app!=='GITLIB'||typeof o.data!=='string')throw new Error('This is not a GITLIB backup');JSON.parse(o.data);const prev=localStorage.getItem('gd');if(prev)localStorage.setItem('gd_prev',prev);localStorage.setItem('gd',o.data);toast('Backup restored','ok');setTimeout(()=>location.reload(),700)}catch(e){toast('Restore failed: '+e.message,'err')}};Ab('pickZip')};
   const w=q('#wipe');if(w)w.onclick=()=>confirmDel('ALL app data','This removes every token, the push history and all settings from this device.',()=>{localStorage.removeItem('gd');location.reload()});
 }
 

@@ -62,6 +62,46 @@ namespace GITLIB
         [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO mi);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+        [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+        bool nativeRound; // Windows 11 rounds the corners itself
+        const int RADIUS = 8; // small radius: rounded, but still close to sharp
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int corner = 3; // DWMWCP_ROUNDSMALL
+                nativeRound = DwmSetWindowAttribute(Handle, 33, ref corner, 4) == 0;
+                if (nativeRound)
+                {
+                    int col = 0x00090401; // COLORREF (BGR) of the app background 1,4,9: the frame border becomes black instead of the white accent
+                    DwmSetWindowAttribute(Handle, 34, ref col, 4);
+                }
+                else
+                {
+                    int off = 2; // DWMNCRP_DISABLED: Windows 10 and older stop drawing their white frame line
+                    DwmSetWindowAttribute(Handle, 2, ref off, 4);
+                }
+            }
+            catch { }
+            ApplyRegion();
+        }
+
+        void ApplyRegion()
+        {
+            try
+            {
+                if (nativeRound || !IsHandleCreated) return;
+                if (WindowState == FormWindowState.Maximized) { SetWindowRgn(Handle, IntPtr.Zero, true); return; }
+                SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, Width + 1, Height + 1, RADIUS * 2, RADIUS * 2), true);
+            }
+            catch { }
+        }
+
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); ApplyRegion(); }
 
         WebView2 wv;
         NotifyIcon tray;
@@ -394,7 +434,7 @@ namespace GITLIB
                 using (var d = new OpenFileDialog())
                 {
                     d.Title = "Choose a ZIP file";
-                    d.Filter = "ZIP files (*.zip)|*.zip|All files (*.*)|*.*";
+                    d.Filter = "ZIP / GITLIB backup (*.zip;*.gitlib)|*.zip;*.gitlib|All files (*.*)|*.*";
                     if (d.ShowDialog(f) == DialogResult.OK)
                         f.Js("window.onPicked&&window.onPicked({\"kind\":\"zip\",\"uri\":" + Q(d.FileName) + ",\"name\":" + Q(Path.GetFileName(d.FileName)) + "})");
                     else f.Js("window.onPicked&&window.onPicked(null)");
@@ -414,6 +454,19 @@ namespace GITLIB
                     else f.Js("window.onPicked&&window.onPicked(null)");
                 }
             });
+        }
+
+        public string saveText(string name, string text)
+        {
+            try
+            {
+                string safe = name ?? "GITLIB-backup.gitlib";
+                foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
+                string path = Path.Combine(DownloadDir(), safe);
+                File.WriteAllText(path, text ?? "", new UTF8Encoding(false));
+                return path;
+            }
+            catch { return ""; }
         }
 
         public string listTree(string uri, string ignore)
