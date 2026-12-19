@@ -31,7 +31,7 @@ jobs:
       - name: Read version
         id: v
         run: |
-          echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+          echo "version=$(jq -r .version version.json | cut -d. -f1,2).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           echo "code=$((100 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"
 
       - name: Tell the app where to look for updates
@@ -63,7 +63,7 @@ jobs:
       - name: Read version
         id: v
         shell: bash
-        run: echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(jq -r .version version.json | cut -d. -f1,2).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Tell the app where to look for updates
         shell: bash
@@ -97,9 +97,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Keep only the raw .exe and .apk (no zip)
+        run: |
+          find dist -name '*.zip' -delete
+          ls -la dist
+
       - name: Write release notes from version.json
         run: |
-          V=$(jq -r .version version.json)
+          V="$(jq -r .version version.json | cut -d. -f1,2).${{ github.run_number }}"
           {
             echo "## GITLIB $V"
             echo
@@ -124,3 +129,5 @@ jobs:
           body_path: notes.md
           files: dist/*
           make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true

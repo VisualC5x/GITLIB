@@ -44,14 +44,22 @@ namespace GITLIB
 
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MINMAXINFO { public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
     public class MainForm : Form
     {
-        const int WM_NCCALCSIZE = 0x0083, WM_NCHITTEST = 0x0084, WM_NCLBUTTONDOWN = 0x00A1;
+        const int WM_GETMINMAXINFO = 0x0024, WM_NCCALCSIZE = 0x0083, WM_NCHITTEST = 0x0084, WM_NCLBUTTONDOWN = 0x00A1;
         const int WS_THICKFRAME = 0x00040000, WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000, WS_SYSMENU = 0x00080000;
         const int HTCAPTION = 2, HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14, HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
         const int EDGE = 5; // thin strip around the web view that handles resizing
 
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO mi);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 
@@ -67,8 +75,9 @@ namespace GITLIB
             BackColor = Color.FromArgb(1, 4, 9);
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            MinimumSize = new Size(940, 620);
-            ClientSize = new Size(1220, 790);
+            var wa0 = Screen.PrimaryScreen.WorkingArea;
+            MinimumSize = new Size(Math.Min(940, wa0.Width), Math.Min(620, wa0.Height));
+            ClientSize = new Size(Math.Min(1220, wa0.Width - 40), Math.Min(790, wa0.Height - 40));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             wv = new WebView2();
@@ -113,16 +122,29 @@ namespace GITLIB
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_GETMINMAXINFO)
+            {
+                // Maximize = exactly the monitor's work area (everything except the Windows taskbar), never fullscreen, never cut off
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+                IntPtr mon = MonitorFromWindow(Handle, 2);
+                if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref mi))
+                {
+                    var mm = (MINMAXINFO)Marshal.PtrToStructure(m.LParam, typeof(MINMAXINFO));
+                    mm.ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+                    mm.ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+                    mm.ptMaxSize.x = mi.rcWork.right - mi.rcWork.left;
+                    mm.ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top;
+                    mm.ptMaxTrackSize = mm.ptMaxSize;
+                    mm.ptMinTrackSize.x = Math.Min(MinimumSize.Width, mm.ptMaxSize.x);
+                    mm.ptMinTrackSize.y = Math.Min(MinimumSize.Height, mm.ptMaxSize.y);
+                    Marshal.StructureToPtr(mm, m.LParam, false);
+                    m.Result = IntPtr.Zero;
+                    return;
+                }
+            }
             if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
             {
-                if (WindowState == FormWindowState.Maximized)
-                {
-                    var r = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
-                    var wa = Screen.FromHandle(Handle).WorkingArea;
-                    r.left = wa.Left; r.top = wa.Top; r.right = wa.Right; r.bottom = wa.Bottom;
-                    Marshal.StructureToPtr(r, m.LParam, false);
-                }
-                m.Result = IntPtr.Zero;
+                m.Result = IntPtr.Zero; // no frame: the client area is the whole window
                 return;
             }
             if (m.Msg == WM_NCHITTEST && WindowState != FormWindowState.Maximized)
@@ -487,12 +509,51 @@ namespace GITLIB
             }) { IsBackground = true }.Start();
         }
 
+        static string CfgFile()
+        {
+            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GITLIB");
+            Directory.CreateDirectory(d);
+            return Path.Combine(d, "dldir.txt");
+        }
+        static string DefaultDir() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "GITLIB"); }
         static string DownloadDir()
         {
-            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "GITLIB");
-            Directory.CreateDirectory(d);
+            string d = null;
+            try { string c = CfgFile(); if (File.Exists(c)) d = File.ReadAllText(c).Trim(); } catch { }
+            if (string.IsNullOrEmpty(d)) d = DefaultDir();
+            try { Directory.CreateDirectory(d); } catch { d = DefaultDir(); Directory.CreateDirectory(d); }
             return d;
         }
+        public string getDlDir() { return DownloadDir(); }
+        public void setDlDir(string p)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(p) || string.Equals(p.TrimEnd('\\'), DefaultDir(), StringComparison.OrdinalIgnoreCase)) { if (File.Exists(CfgFile())) File.Delete(CfgFile()); }
+                else
+                {
+                    Directory.CreateDirectory(p);
+                    string probe = Path.Combine(p, ".gitlib_write_test");
+                    File.WriteAllText(probe, "x"); File.Delete(probe);
+                    File.WriteAllText(CfgFile(), p);
+                }
+            }
+            catch (Exception ex) { f.Js("window.onDlErr&&window.onDlErr(" + Q("Cannot use that folder: " + ex.Message) + ")"); }
+            f.Js("window.onDlDir&&window.onDlDir(" + Q(DownloadDir()) + ")");
+        }
+        public void pickDlDir()
+        {
+            f.Do(delegate
+            {
+                using (var d = new FolderBrowserDialog())
+                {
+                    d.Description = "Choose the download folder";
+                    try { d.SelectedPath = DownloadDir(); } catch { }
+                    if (d.ShowDialog(f) == DialogResult.OK) setDlDir(d.SelectedPath);
+                }
+            });
+        }
+        public void openDlDir() { try { Process.Start("explorer.exe", "\"" + DownloadDir() + "\""); } catch { } }
 
         public void download(string key, string url, string token, string name, string accept)
         {

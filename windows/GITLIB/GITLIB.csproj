@@ -12,7 +12,7 @@
     <RootNamespace>GITLIB</RootNamespace>
     <ApplicationIcon>..\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.1.0</Version>
+    <Version>2.4.0</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Company>VisualC5</Company>
     <Product>GITLIB</Product>

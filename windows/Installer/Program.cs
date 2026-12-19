@@ -400,6 +400,14 @@ namespace GITLIBSetup
         // Four coloured blocks fly in from the corners (fading out of a blur), lock into the GitHub shape, then pulse blue -> white.
         void DrawLogo(Graphics g, float cx, float cy, float size, double t)
         {
+            // Loading look = the app's loader: the cat itself pulses (scale .84 -> 1.08, opacity .6 -> 1, blue glow), 1.3s loop
+            bool loading = page == Page.Installing || page == Page.UnWorking;
+            float cA = 1f, cF = 0f;
+            if (loading)
+            {
+                cF = (float)(0.5 - 0.5 * Math.Cos(((Now % 1300.0) / 1300.0) * 2 * Math.PI));
+                size *= 0.84f + 0.24f * cF; cA = 0.6f + 0.4f * cF;
+            }
             float unit = size / 36f; // the logo spans ~36 units
             var st = g.Save();
             g.TranslateTransform(cx, cy);
@@ -435,7 +443,21 @@ namespace GITLIBSetup
             var dest = new RectangleF(cx - 26 * unit + 0, cy - 26 * unit + 0, 52 * unit, 52 * unit);
             // full image is centred on (12,12) unit == viewBox -14..38 -> centre (12,12)
             dest = new RectangleF(cx - 26 * unit, cy - 26 * unit, 52 * unit, 52 * unit);
-            if (q > 0.003f) DrawAlpha(g, logoFull, dest, q);
+            if (loading && cF > 0.01f)
+            {
+                var gr0 = new RectangleF(cx - size * 0.75f, cy - size * 0.75f, size * 1.5f, size * 1.5f);
+                using (var gp = new GraphicsPath())
+                {
+                    gp.AddEllipse(gr0);
+                    using (var pg = new PathGradientBrush(gp))
+                    {
+                        pg.CenterColor = Color.FromArgb((int)(120 * cF), 56, 139, 253);
+                        pg.SurroundColors = new[] { Color.FromArgb(0, 56, 139, 253) };
+                        g.FillPath(pg, gp);
+                    }
+                }
+            }
+            if (q > 0.003f) DrawAlpha(g, logoFull, dest, q * cA);
 
             float pw = (float)Math.Sin(Cl((t - 700) / 720.0) * Math.PI);
             if (pw > 0.003f)
@@ -456,7 +478,7 @@ namespace GITLIBSetup
                 DrawTint(g, logoMask, dest, Color.FromArgb(rr2, gg, bb), .88f * pw);
             }
             // soft idle breathing once the intro is done
-            if (t >= 2000 && (page == Page.Welcome || page == Page.UnWelcome || page == Page.Installing || page == Page.UnWorking))
+            if (t >= 2000 && (page == Page.Welcome || page == Page.UnWelcome))
             {
                 float br = (float)(0.5 + 0.5 * Math.Sin(Now / 900.0));
                 DrawTint(g, logoMask, dest, Color.FromArgb(150, 200, 255), .10f * br);

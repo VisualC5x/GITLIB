@@ -1,18 +1,16 @@
 {
-  "version": "2.1.0",
+  "version": "2.4.0",
   "added": [
-    "Windows 64-bit app with its own modern installer (GITLIB-Setup.exe): animated, same dark theme, per-user install with no admin prompt, Start menu and desktop shortcuts, clean uninstall",
-    "Desktop layout for Windows: custom title bar with window controls, side bar, two-column Push page and a Settings page with its own category list",
-    "Both apps update themselves: the Windows app downloads the new installer and runs it in update mode, Android downloads and installs the new APK",
-    "Library: every file of a release can now be deleted one by one (with confirmation), next to download",
-    "Windows notifications with the gray 4-block app icon",
-    "Windows downloads get Run and Show-in-folder buttons",
-    "Bigger splash logo and title, still exactly 2 seconds"
+    "Final: README images with relative paths load, simple HTML in README is cleaned, Blame and Copy link (with line) buttons, folders with 1000+ entries load through the git tree, last-commit column for 60 rows",
+    "Part 2: View now shows the last commit message and time for every file and folder",
+    "Part 2: syntax colors (GitHub dark) for JS/TS/JSON/HTML/CSS/Python/Kotlin/C#/Java/YAML/shell, GitHub-style Markdown (tables, task lists, code blocks)",
+    "Part 2: rename/move, delete (files and whole folders), new folder, upload files or a folder, all as single commits",
+    "Part 2: file and folder history, Find / go to line (:25), click a line number to mark it, repo header with stars, forks, language bar, clone URL and Issues / Pull requests / Actions shortcuts",
+    "Part 2: unsaved-changes warning, Ctrl+S to commit, Tab key in the editor, Esc closes the editor",
+    "Part 2: 60 second folder cache, up to 300 branches, download folder is tested for write access, new cat size in Installer and Android icon"
   ],
   "fixed": [
-    "Release notes now list the exact version, what was added and what was fixed",
-    "Auto-download of build APKs is only offered on Android",
-    "Window focus refreshes the Library and update check on Windows",
-    "Esc closes dialogs on Windows"
+    "Images in View no longer depend on blob: URLs",
+    "Download folder that cannot be written now shows an error instead of failing later"
   ]
 }
