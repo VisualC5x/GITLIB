@@ -190,7 +190,15 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 .stp{display:flex;align-items:center;gap:8px;padding:5px 2px;font:12px var(--mono);border-top:1px solid var(--border2)}
 .stp span.n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .logbox{font:11px/1.5 var(--mono);background:var(--bg0);border:1px solid var(--border);border-radius:8px;padding:8px;max-height:46vh;overflow:auto;white-space:pre-wrap;word-break:break-all;margin-top:10px;-webkit-user-select:text;user-select:text}
-.logbox .e{color:var(--red)}.logbox .w{color:var(--amber)}.logbox .g{color:var(--accent);font-weight:700}.logbox .c{color:var(--green)}
+.logbox .ln{display:flex;gap:6px;align-items:flex-start}
+.logbox .ln>i{flex:none;width:14px;height:16px;display:flex;align-items:center;justify-content:center;font-style:normal}
+.logbox .ln>i .ic{width:12px;height:12px}
+.logbox .ln>span{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all}
+.logbox .ln.err{color:var(--red)}.logbox .ln.warn{color:var(--amber)}.logbox .ln.ok{color:var(--green)}.logbox .ln.det{color:#fff}
+.logbox .ln.hd>span{font-weight:700}
+.lgbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.lgbar .btn{flex:1 1 auto;white-space:nowrap}
+.lgbar .btn.er{color:var(--red);border-color:rgba(248,81,73,.4)}.lgbar .btn.wr{color:var(--amber);border-color:rgba(210,153,34,.4)}
 .rl2{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border2)}
 .rl2 b{flex:1;min-width:0;font:500 12.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #jump{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:linear-gradient(180deg,var(--accent),var(--accent2));color:#fff;border-radius:20px;padding:8px 16px;font:600 12.5px var(--sans);box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.25s;z-index:9}
@@ -502,6 +510,10 @@ const I={
  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
  box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>',
  layers:'<path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+ lerr:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+ lwarn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
+ lok:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+ lcopy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/>',
 };
 const ic=(n,s=18)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n]||''}</svg>`;
@@ -1745,15 +1757,63 @@ function paintRun(O){
   $('#rn').querySelectorAll('[data-lg]').forEach(b=>b.onclick=()=>showLog(O,b.dataset.lg));
   $('#runweb').onclick=()=>Ab('openUrl',O.run.html_url);
 }
-function fmtLog(t){
-  return t.split('\n').slice(-2500).map(l=>l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/,'')).map(l=>{
-    const e=esc(l);
-    if(l.startsWith('##[error]'))return `<span class="e">${e.slice(9)}</span>`;
-    if(l.startsWith('##[warning]'))return `<span class="w">${e.slice(11)}</span>`;
-    if(l.startsWith('##[group]'))return `<span class="g">▸ ${e.slice(9)}</span>`;
-    if(l.startsWith('##[endgroup]'))return '';
-    if(l.startsWith('##[command]'))return `<span class="c">$ ${e.slice(11)}</span>`;
-    return e}).filter(x=>x!=='').join('\n');
+const LG_ICON={err:'lerr',warn:'lwarn',ok:'lok',det:'info'};
+function logType(l){
+  if(/^##\[error\]/.test(l))return 'err';
+  if(/^##\[warning\]/.test(l))return 'warn';
+  if(/^(e: |FAILURE:|BUILD FAILED|Caused by:|Exception in thread|\* What went wrong:)/.test(l)||/^> Task .* FAILED/.test(l)||/\b[\w$.]*(Exception|Error)\b:/.test(l)||/^\s*at [\w$.<>]+\(.*\)\s*$/.test(l)||/^\s*\.\.\. \d+ more/.test(l)||/\berror:/i.test(l))return 'err';
+  if(/^w: /.test(l)||/\bwarning\b/i.test(l)||/\bdeprecated\b/i.test(l))return 'warn';
+  if(/^##\[command\]/.test(l)||/^BUILD SUCCESSFUL/.test(l)||/^> Task /.test(l)||/exit code 0\b/.test(l)||/[✓✔]/.test(l)||/\b(success|successful|successfully|succeeded|passed|uploaded|published|created|finished)\b/i.test(l))return 'ok';
+  return 'det';
+}
+/* turn raw GitHub log text into typed entries; an error keeps its stack trace / "what went wrong" lines */
+function parseLog(t){
+  const out=[];let prev=null,wrong=false,grp=null;
+  for(let raw of t.split('\n')){
+    let l=raw.replace(/\r$/,'').replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/,'');
+    if(l.startsWith('##[endgroup]')){grp=null;continue}
+    let type,txt=l,hd=false;
+    if(l.startsWith('##[group]')){hd=true;txt='▸ '+l.slice(9);type='ok';grp={i:out.length}}
+    else{
+      if(wrong&&/^(\* Try:|\* Get more help|##\[)/.test(l))wrong=false;
+      if(l.startsWith('* What went wrong:'))wrong=true;
+      type=logType(l);
+      if(l.startsWith('##[error]'))txt=l.slice(9);else if(l.startsWith('##[warning]'))txt=l.slice(11);else if(l.startsWith('##[command]'))txt='$ '+l.slice(11);
+      if(type!=='err'&&prev&&prev.type==='err'&&/^(\s+\S|\t)/.test(l))type='err';   /* indented continuation of an error */
+      if(wrong&&l.trim()!=='')type='err';
+      if(l.trim()===''&&!(prev&&prev.type==='err'&&wrong))continue;
+    }
+    const e={type,txt,hd};out.push(e);prev=e;
+    if(grp&&!hd){const g=out[grp.i];if(type==='err')g.type='err';else if(type==='warn'&&g.type!=='err')g.type='warn'}
+  }
+  return out;
+}
+function logHtml(ents){
+  let prev=null;
+  return ents.map(e=>{
+    const first=!prev||prev.type!==e.type||e.hd;prev=e;
+    return `<div class="ln ${e.type}${e.hd?' hd':''}"><i>${first?ic(LG_ICON[e.type],12):''}</i><span>${esc(e.txt)}</span></div>`;
+  }).join('');
+}
+function copyText(s,okMsg){
+  const fb=()=>{try{const ta=document.createElement('textarea');ta.value=s;ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(ta);ta.focus();ta.select();const r=document.execCommand('copy');ta.remove();return r}catch(e){return false}};
+  const done=r=>toast(r?okMsg:'Copy failed',r?'ok':'err');
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>done(true),()=>done(fb()));
+  else done(fb());
+}
+function logBar(O){
+  const L=O.logEnts||[],ne=L.filter(e=>e.type==='err').length,nw=L.filter(e=>e.type==='warn').length;
+  return `<div class="lgbar"><button class="btn sm" data-lc="all">${ic('lcopy',14)}Copy all</button><button class="btn sm er" data-lc="err">${ic('lerr',14)}Copy errors (${ne})</button><button class="btn sm wr" data-lc="warn">${ic('lwarn',14)}Copy warnings (${nw})</button></div>`;
+}
+function bindLogBar(O){
+  const w=$('#lgwrap');if(!w)return;
+  w.querySelectorAll('[data-lc]').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.lc,L=O.logEnts||[];
+    if(k==='all')return copyText(L.map(e=>e.txt).join('\n'),'Full log copied');
+    const t=k==='err'?'err':'warn',list=L.filter(e=>e.type===t);
+    if(!list.length)return toast(t==='err'?'No errors in this log':'No warnings in this log','');
+    copyText(list.map(e=>e.txt).join('\n'),(t==='err'?'Errors':'Warnings')+' copied');
+  });
 }
 async function showLog(O,jid){
   O.logJob=jid;const w=$('#lgwrap');if(!w||OPENRUN!==O)return;
@@ -1761,7 +1821,15 @@ async function showLog(O,jid){
   if(!w.querySelector('.logbox'))w.innerHTML='<div class="logbox">Loading log…</div>';
   const res=await nhttp(`https://api.github.com/repos/${O.p.owner}/${O.p.repo}/actions/jobs/${jid}/logs`);
   if(OPENRUN!==O)return;const box=$('#lgwrap .logbox');if(!box)return;
-  if(res.code===200){const nb=box.scrollTop+box.clientHeight>=box.scrollHeight-30;box.innerHTML=fmtLog(res.text);if(nb||box.dataset.f!=='1'){box.scrollTop=box.scrollHeight;box.dataset.f='1'}}
+  if(res.code===200){
+    O.logEnts=parseLog(res.text);
+    const nb=box.scrollTop+box.clientHeight>=box.scrollHeight-30,first=box.dataset.f!=='1';
+    box.innerHTML=logHtml(O.logEnts.slice(-2500));
+    if(!w.querySelector('.lgbar'))box.insertAdjacentHTML('beforebegin',logBar(O));
+    else w.querySelector('.lgbar').outerHTML=logBar(O);
+    bindLogBar(O);
+    if(nb||first){box.scrollTop=box.scrollHeight;box.dataset.f='1'}
+  }
   else box.textContent=(j&&j.status!=='completed')?'GitHub only publishes the full text log when the job finishes. Watch the live steps above.':'Could not load the log ('+res.code+'): '+res.text.slice(0,200);
 }
 

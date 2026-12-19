@@ -44,10 +44,22 @@ jobs:
               -validity 36500 -storepass gitdrop123 -keypass gitdrop123 -dname "CN=GITLIB, O=GITLIB, C=US"
           fi
 
-      - name: Build release APK
+      - name: Pick signing passwords that really open the keystore
         env:
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          S_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          K_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          SP="${S_PASS:-gitdrop123}"; KP="${K_PASS:-gitdrop123}"
+          if ! keytool -list -keystore gitdrop.keystore -storepass "$SP" >/dev/null 2>&1; then
+            echo "::warning::ANDROID_STORE_PASSWORD secret does not open gitdrop.keystore, using the default password instead"
+            SP="gitdrop123"; KP="gitdrop123"
+          fi
+          keytool -list -keystore gitdrop.keystore -storepass "$SP" >/dev/null
+          echo "::add-mask::$SP"; echo "::add-mask::$KP"
+          echo "ANDROID_STORE_PASSWORD=$SP" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KP" >> "$GITHUB_ENV"
+
+      - name: Build release APK
         run: gradle assembleRelease --no-daemon --stacktrace -PappVersionName=${{ steps.v.outputs.version }} -PappVersionCode=${{ steps.v.outputs.code }}
 
       - name: Name the APK

@@ -18,9 +18,11 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("../gitdrop.keystore")
-            storePassword = System.getenv("ANDROID_STORE_PASSWORD") ?: "gitdrop123"
+            // GitHub passes an EMPTY string (not null) for a secret that is not set,
+            // so "?:" never fell back to the default and the keystore failed to open.
+            storePassword = System.getenv("ANDROID_STORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "gitdrop123"
             keyAlias = "gitdrop"
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "gitdrop123"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "gitdrop123"
         }
     }
 

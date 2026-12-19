@@ -1,11 +1,16 @@
 {
   "version": "2.7.1",
   "added": [
-    "MAIN UPDATE: GitHub OAuth sign-in in your browser on GitHub's own authorize page, on Windows and Android (authorization code + PKCE, redirect to http://localhost:8910/callback), with an \"Open this link?\" question first",
-    "MAIN UPDATE: unlimited tokens, each with its own custom name (rename any time) and a separate token for every repository",
+    "**MAIN UPDATE: GitHub OAuth sign-in** — sign in in your browser on GitHub's own authorize page, on Windows and Android (authorization code + PKCE), with an \"Open this link?\" question first",
+    "**MAIN UPDATE: Multi-account** — add as many GitHub accounts as you want and switch between them any time",
+    "**MAIN UPDATE: Multi-token** — unlimited tokens, each with its own custom name (rename any time), and a separate token for every repository",
     "Device Flow sign-in (code) stays as a second option",
     "Your OAuth client secret is saved encrypted in the vault only, never in the app files",
-    "Only github.com links can be opened by sign-in"
+    "Only github.com links can be opened by sign-in",
+    "Build log: separate buttons to copy the full log, only errors, or only warnings (Android and Windows)",
+    "Build log colors: green = OK, white = details, red = errors (with their whole stack trace), yellow = warnings, with a small icon where the type changes"
   ],
-  "fixed": []
+  "fixed": [
+    "Android build no longer fails with the keystore 'BadPaddingException' (empty signing secrets are now ignored and the password is checked before building)"
+  ]
 }
