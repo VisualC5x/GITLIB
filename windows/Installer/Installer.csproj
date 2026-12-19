@@ -14,12 +14,17 @@
     <Version>2.2.0</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Product>GITLIB</Product>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Company>VisualC5 (LNTB017)</Company>
     <Authors>VisualC5 (LNTB017)</Authors>
     <Copyright>VisualC5 (LNTB017)</Copyright>
     <Description>GITLIB Setup</Description>
     <DebugType>none</DebugType>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
@@ -31,6 +36,8 @@
     <EmbeddedResource Include="logo_mask.png" LogicalName="logo_mask.png" />
     <EmbeddedResource Include="..\app.ico" LogicalName="app.ico" />
     <!-- The CI workflow zips the finished app into this file before building the installer. -->
+    <!-- The CI workflow builds Uninstall.exe first and drops it here so Setup can install it next to the app. -->
+    <EmbeddedResource Include="uninstall.exe" LogicalName="uninstall.exe" Condition="Exists('uninstall.exe')" />
     <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" Condition="Exists('payload.zip')" />
   </ItemGroup>
 

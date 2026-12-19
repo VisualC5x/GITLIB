@@ -1158,8 +1158,8 @@ async function checkUpdate(manual){
   
   try{
     const rl=await api(`/repos/${UPDREPO()}/releases/latest`);
-    const want=PLAT==='android'?/\.apk$/i:/setup.*\.exe$/i;
-    const asset=(rl.assets||[]).find(a=>want.test(a.name));
+    const as=rl.assets||[];
+    const asset=PLAT==='android'?as.find(a=>/\.apk$/i.test(a.name)):(as.find(a=>/updater.*\.exe$/i.test(a.name))||as.find(a=>/setup.*\.exe$/i.test(a.name)));
     if(asset&&newer(rl.tag_name,curVer())){UPD={ver:rl.tag_name.replace(/^v/i,''),notes:rl.body||'',asset,name:rl.name};showUpd();if(manual)updSheet()}
     else{UPD=null;hideUpd();if(manual)toast('You have the latest version ('+curVer()+')','ok')}
   }catch(e){if(manual)toast('Update check failed: '+e.message,'err')}
@@ -1175,7 +1175,7 @@ function paintUpd(){
   const el=$('#updact');if(!el)return;const d=DL.upd;
   if(!d||d.state==='fail')el.innerHTML=`<button class="btn pri big" id="updstart">${ic('down',18)}Download &amp; install</button>`;
   else if(d.state==='run')el.innerHTML=`<div class="prog"><i style="width:${Math.max(d.pct,4)}%"></i></div><div class="hint" style="text-align:center">Downloading… ${d.pct>=0?d.pct+'%':''}</div>`;
-  else el.innerHTML=`<button class="btn pri big" id="updinst">${ic('check',18)}${PLAT==='android'?'Install now':'Run installer'}</button>`;
+  else el.innerHTML=`<button class="btn pri big" id="updinst">${ic('check',18)}${PLAT==='android'?'Install now':'Run updater'}</button>`;
   const s=$('#updstart');if(s)s.onclick=()=>{startDl('upd',tok()?UPD.asset.url:UPD.asset.browser_download_url,UPD.asset.name,'application/octet-stream');paintUpd()};
   const i=$('#updinst');if(i)i.onclick=doInstall;
 }

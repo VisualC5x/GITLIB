@@ -73,18 +73,28 @@ jobs:
         shell: pwsh
         run: dotnet build windows/GITLIB/GITLIB.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/app
 
-      - name: Pack the app into the installer
+      - name: Build the uninstaller (its own program)
+        shell: pwsh
+        run: dotnet build windows/Uninstaller/Uninstaller.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/un
+
+      - name: Pack the app into the installer and the updater
         shell: pwsh
         run: |
           if (-not (Test-Path out/app/GITLIB.exe)) { throw "GITLIB.exe was not built" }
+          if (-not (Test-Path out/un/Uninstall.exe)) { throw "Uninstall.exe was not built" }
           Compress-Archive -Path out/app/* -DestinationPath windows/Installer/payload.zip -Force
+          Copy-Item out/un/Uninstall.exe windows/Installer/uninstall.exe
           dotnet build windows/Installer/Installer.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/setup
+          dotnet build windows/Updater/Updater.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/updater
           Copy-Item out/setup/GITLIB-Setup.exe GITLIB-Setup.exe
+          Copy-Item out/updater/GITLIB-Updater.exe GITLIB-Updater.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: GITLIB-windows
-          path: GITLIB-Setup.exe
+          path: |
+            GITLIB-Setup.exe
+            GITLIB-Updater.exe
 
   release:
     needs: [android, windows]

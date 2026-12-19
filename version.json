@@ -1,6 +1,8 @@
 {
   "version": "2.5.0",
   "added": [
+    "Windows: Setup, Updater and Uninstall are now three separate programs (GITLIB-Setup.exe, GITLIB-Updater.exe, Uninstall.exe); the app updates itself with the Updater",
+    "Windows installer: Update button is green, Install button is red",
     "Settings > Backup: back up accounts, settings and history into one .gitlib file and restore it later or on another device",
     "Designed buttons for choosing ZIP files, folders and backups",
     "Windows installer: loading now matches the app (four round pieces, then the cat pulses in the same spot), blue \"Setup\" next to the version, red Install button, dark rounded window",

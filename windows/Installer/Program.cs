@@ -30,6 +30,11 @@ namespace GITLIBSetup
                 else if (x == "/update") Update = true;
                 else if (x == "/uninstall") Uninstall = true;
             }
+#if UNINSTALLER
+            Uninstall = true;   // Uninstall.exe only removes the app
+#elif UPDATER
+            Update = true;      // GITLIB-Updater.exe only updates the app
+#endif
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
             catch { try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { } }
             Application.EnableVisualStyles();
@@ -212,7 +217,7 @@ namespace GITLIBSetup
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(W, H);
             BackColor = BG;
-            Text = Program.Uninstall ? "GITLIB Uninstall" : "GITLIB Setup";
+            Text = Program.Uninstall ? "GITLIB Uninstall" : Program.Update ? "GITLIB Updater" : "GITLIB Setup";
             ShowInTaskbar = true;
             try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")) Icon = new Icon(s); } catch { }
             logoFull = LoadImg("logo_full.png"); logoMask = LoadImg("logo_mask.png");
@@ -222,7 +227,7 @@ namespace GITLIBSetup
             if (Program.Uninstall) { if (uninstDirArg != null) installDir = uninstDirArg; page = Page.UnWelcome; }
             timer.Tick += delegate { Tick(); };
             timer.Start();
-            Shown += delegate { BuildPage(); if (Program.Silent && !Program.Uninstall) { StartInstall(); } };
+            Shown += delegate { BuildPage(); if ((Program.Silent || Program.Update) && !Program.Uninstall) { StartInstall(); } };
             MouseMove += OnMove; MouseDown += OnDown; MouseUp += OnUp; MouseLeave += delegate { foreach (var b in btns) b.Over = false; };
             Paint += OnPaintAll;
         }
@@ -251,7 +256,7 @@ namespace GITLIBSetup
                     chgBtn = new Btn { R = new Rectangle(W - 150, 352, 90, 34), Text = "Change", Click = ChooseDir };
                     btns.Add(chgBtn);
                     chks.Add(new Chk { R = new Rectangle(90, 398, 300, 24), Text = "Create a desktop shortcut", On = desktopIcon });
-                    btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = Core.ExistingDir() != null ? "Update" : "Install", Primary = true, Click = StartInstall });
+                    btns.Add(new Btn { R = new Rectangle(cx - 130, 438, 260, 46), Text = Core.ExistingDir() != null ? "Update" : "Install", Primary = true, Ok = Core.ExistingDir() != null, Click = StartInstall });
                     break;
                 case Page.Done:
                     chks.Add(new Chk { R = new Rectangle(cx - 100, 372, 220, 24), Text = "Launch GITLIB", On = launchAfter });
@@ -550,7 +555,7 @@ namespace GITLIBSetup
             {
                 case Page.Welcome:
                     {
-                        string a1 = "Setup", a2 = "   ·   Version " + Core.Version();
+                        string a1 = Program.Update ? "Updater" : "Setup", a2 = "   ·   Version " + Core.Version();
                         using (var f = new Font("Segoe UI", 14f, FontStyle.Bold, GraphicsUnit.Pixel))
                         using (var f2 = new Font("Segoe UI", 14f, GraphicsUnit.Pixel))
                         {
@@ -681,7 +686,7 @@ namespace GITLIBSetup
         void StartInstall()
         {
             progShown = 0; progTarget = 0; status = "Preparing…"; workDone = false; workFailed = false;
-            string dir = installDir; bool desk = desktopIcon;
+            string dir = installDir; bool desk = Program.Update ? File.Exists(Core.DesktopLnk()) : desktopIcon;
             SetPage(Page.Installing);
             new Thread(delegate () { RunInstall(dir, desk); }) { IsBackground = true }.Start();
         }
@@ -735,7 +740,16 @@ namespace GITLIBSetup
                 string exe = Path.Combine(dir, Core.Exe);
                 if (!File.Exists(exe)) throw new Exception(Core.Exe + " is missing from the package.");
                 string un = Path.Combine(dir, "Uninstall.exe");
-                try { File.Copy(Application.ExecutablePath, un, true); } catch { }
+                try
+                {
+                    // Uninstall.exe is its own small program, separate from the installer and the updater
+                    using (var us = asm.GetManifestResourceStream("uninstall.exe"))
+                    {
+                        if (us != null) using (var uo = new FileStream(un, FileMode.Create, FileAccess.Write)) us.CopyTo(uo);
+                        else File.Copy(Application.ExecutablePath, un, true);
+                    }
+                }
+                catch { }
                 try { Core.MakeShortcut(Core.StartMenuLnk(), exe, dir); } catch { }
                 try { if (desk) Core.MakeShortcut(Core.DesktopLnk(), exe, dir); else if (File.Exists(Core.DesktopLnk())) File.Delete(Core.DesktopLnk()); } catch { }
                 Core.RefreshIcons();
