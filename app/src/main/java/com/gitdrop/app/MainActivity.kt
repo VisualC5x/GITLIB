@@ -9,6 +9,10 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -23,6 +27,14 @@ import android.webkit.*
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.webkit.WebViewAssetLoader
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -156,6 +168,117 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
+        // ---------- secure token vault: AES-256-GCM key lives in the Android Keystore (hardware-backed where available) ----------
+        private fun vaultKey(): SecretKey {
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (ks.getKey("gitlib_vault", null) as? SecretKey)?.let { return it }
+            val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            fun spec(strong: Boolean): KeyGenParameterSpec {
+                val b = KeyGenParameterSpec.Builder("gitlib_vault", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256)
+                if (strong && Build.VERSION.SDK_INT >= 28) b.setIsStrongBoxBacked(true)   // dedicated security chip when the phone has one
+                return b.build()
+            }
+            return try { kg.init(spec(true)); kg.generateKey() } catch (e: Exception) { kg.init(spec(false)); kg.generateKey() }
+        }
+        private fun vaultPrefs() = getSharedPreferences("gitlib_vault", MODE_PRIVATE)
+        @JavascriptInterface
+        fun vaultSet(id: String, token: String): Boolean = try {
+            if (token.isEmpty()) { vaultPrefs().edit().remove(id).apply(); true } else {
+                val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, vaultKey())
+                val out = c.iv + c.doFinal(token.toByteArray(Charsets.UTF_8))
+                vaultPrefs().edit().putString(id, Base64.encodeToString(out, Base64.NO_WRAP)).apply(); true }
+        } catch (e: Exception) { false }
+        @JavascriptInterface
+        fun vaultGet(id: String): String = try {
+            val b = Base64.decode(vaultPrefs().getString(id, null) ?: "", Base64.NO_WRAP)
+            if (b.size < 13) "" else {
+                val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, vaultKey(), GCMParameterSpec(128, b.copyOfRange(0, 12)))
+                String(c.doFinal(b.copyOfRange(12, b.size)), Charsets.UTF_8) }
+        } catch (e: Exception) { "" }
+        @JavascriptInterface
+        fun secure(on: Boolean) = runOnUiThread {
+            if (on) window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        @JavascriptInterface
+        fun vaultDel(id: String) { vaultPrefs().edit().remove(id).apply() }
+        @JavascriptInterface
+        fun vaultClear() { vaultPrefs().edit().clear().apply() }
+
+        // ---------- GitHub OAuth in the browser (authorization code + PKCE, redirect http://localhost:PORT/callback) ----------
+        private fun b64u(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        @JavascriptInterface
+        fun oauthBrowser(id: Int, clientId: String, scope: String, secretId: String, port: String) {
+            Thread {
+                var code = 0; var text: String
+                var ss: ServerSocket? = null
+                try {
+                    if (!Regex("^[A-Za-z0-9._-]{8,64}$").matches(clientId)) throw Exception("The Client ID is not valid.")
+                    val pt = port.toIntOrNull()?.takeIf { it in 1024..65535 } ?: 8910
+                    val secret = vaultGet(secretId)
+                    if (secret.isEmpty()) throw Exception("No client secret saved.")
+                    val rnd = SecureRandom(); val v = ByteArray(32).also { rnd.nextBytes(it) }; val st = ByteArray(16).also { rnd.nextBytes(it) }
+                    val verifier = b64u(v); val state = b64u(st)
+                    val challenge = b64u(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+                    val redirect = "http://localhost:$pt/callback"
+                    ss = ServerSocket(pt, 1, InetAddress.getByName("127.0.0.1")); ss.soTimeout = 180000
+                    val url = "https://github.com/login/oauth/authorize?client_id=" + Uri.encode(clientId) + "&redirect_uri=" + Uri.encode(redirect) +
+                        "&scope=" + Uri.encode(scope) + "&state=" + state + "&code_challenge=" + challenge + "&code_challenge_method=S256"
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    var q: Uri? = null; var good = false
+                    while (!good) {   // ignore stray requests (favicon etc.) until the real callback arrives
+                        val so = ss.accept(); so.soTimeout = 10000
+                        val line = so.getInputStream().bufferedReader().readLine() ?: ""
+                        val path = line.split(" ").getOrNull(1) ?: "/"
+                        val u = Uri.parse("http://localhost$path")
+                        val isCb = u.path == "/callback"
+                        good = isCb && u.getQueryParameter("state") == state && !u.getQueryParameter("code").isNullOrEmpty()
+                        if (isCb) q = u
+                        val msg = if (!isCb) "" else "<html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>GITLIB</title></head><body style='background:#010409;color:#e6edf3;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2>" + (if (good) "GITLIB is connected" else "Sign-in failed") + "</h2><p>Go back to GITLIB.</p></div></body></html>"
+                        val body = msg.toByteArray(Charsets.UTF_8)
+                        so.getOutputStream().use { o -> o.write(("HTTP/1.1 " + (if (isCb) "200 OK" else "404 Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: " + body.size + "\r\nConnection: close\r\n\r\n").toByteArray()); o.write(body) }
+                        so.close()
+                        if (isCb && !good) break
+                    }
+                    val cb = q ?: throw Exception("No answer from GitHub.")
+                    cb.getQueryParameter("error")?.let { throw Exception(cb.getQueryParameter("error_description") ?: it) }
+                    if (!good) throw Exception("GitHub answered with a wrong state. Sign-in was cancelled for safety.")
+                    val cn = URL("https://github.com/login/oauth/access_token").openConnection() as HttpURLConnection
+                    cn.requestMethod = "POST"; cn.doOutput = true; cn.connectTimeout = 20000; cn.readTimeout = 20000
+                    cn.setRequestProperty("Accept", "application/json"); cn.setRequestProperty("User-Agent", "GITLIB")
+                    cn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    val form = "client_id=" + Uri.encode(clientId) + "&client_secret=" + Uri.encode(secret) + "&code=" + Uri.encode(cb.getQueryParameter("code")) +
+                        "&redirect_uri=" + Uri.encode(redirect) + "&code_verifier=" + Uri.encode(verifier)
+                    cn.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
+                    code = cn.responseCode
+                    text = (if (code >= 400) cn.errorStream else cn.inputStream).bufferedReader().use { it.readText() }
+                } catch (e: Exception) {
+                    code = 0; text = JSONObject().put("error", "failed").put("error_description", e.message ?: "error").toString()
+                } finally { try { ss?.close() } catch (e: Exception) { } }
+                runJs("window.onOAuth&&window.onOAuth(" + JSONObject().put("id", id).put("code", code).put("text", text).toString() + ")")
+            }.start()
+        }
+
+        // ---------- GitHub OAuth Device Flow (only these two github.com endpoints) ----------
+        @JavascriptInterface
+        fun oauthPost(id: Int, path: String, form: String) {
+            Thread {
+                var code = 0; var text = "error"
+                try {
+                    if (path != "/login/device/code" && path != "/login/oauth/access_token") throw Exception("blocked")
+                    val cn = URL("https://github.com$path").openConnection() as HttpURLConnection
+                    cn.requestMethod = "POST"; cn.doOutput = true; cn.connectTimeout = 20000; cn.readTimeout = 20000
+                    cn.setRequestProperty("Accept", "application/json"); cn.setRequestProperty("User-Agent", "GITLIB")
+                    cn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    cn.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
+                    code = cn.responseCode
+                    text = (if (code >= 400) cn.errorStream else cn.inputStream).bufferedReader().use { it.readText() }
+                } catch (e: Exception) { code = 0; text = e.message ?: "error" }
+                runJs("window.onOAuth&&window.onOAuth(" + JSONObject().put("id", id).put("code", code).put("text", text).toString() + ")")
+            }.start()
+        }
+
         private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
 
         @JavascriptInterface

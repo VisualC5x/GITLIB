@@ -329,7 +329,13 @@ namespace GITLIBSetup
                 {
                     progShown = 100;
                     workDone = false;
-                    if (page == Page.Installing) { if (Program.Update) FinishNow(); else if (Program.Silent) Close(); else SetPage(Page.Done); }
+                    if (page == Page.Installing) { if (Program.Update) {
+#if UPDATER
+                        Close();
+#else
+                        FinishNow();
+#endif
+                    } else if (Program.Silent) Close(); else SetPage(Page.Done); }
                     else SetPage(Page.UnDone);
                 }
                 if (workFailed) { workFailed = false; SetPage(Page.Error); }
@@ -367,7 +373,7 @@ namespace GITLIBSetup
             // logo block
             
             bool introDone = (page != Page.Welcome && page != Page.UnWelcome) || t > 1750;
-            float logoSize = 185; float lx = W / 2f, ly = 128;
+            float logoSize = 185; float lx = W / 2f, ly = 128; // fixed centre: the same spot where the app icon sits
             float lift = 0; // logo stays put, UI fades in beneath
             DrawLogo(g, lx, ly + lift, logoSize, introDone ? 5000 : t);
 
@@ -435,7 +441,7 @@ namespace GITLIBSetup
             if (loading)
             {
                 cF = (float)(0.5 - 0.5 * Math.Cos(((Now % 1300.0) / 1300.0) * 2 * Math.PI));
-                size *= 0.84f + 0.24f * cF; cA = 0.6f + 0.4f * cF;
+                size *= 0.97f + 0.06f * cF; cA = 0.75f + 0.25f * cF;
             }
             float unit = size / 36f; // the logo spans ~36 units
             var st = g.Save();
@@ -444,7 +450,7 @@ namespace GITLIBSetup
             g.TranslateTransform(-12, -12);
             g.RotateTransform(-14, MatrixOrder.Prepend); // rotation about (12,12) because of the translate above
 
-            float[][] from = { new float[] { -36, -36 }, new float[] { 36, -36 }, new float[] { -36, 36 }, new float[] { 36, 36 } };
+            float[][] from = { new float[] { -5, -5 }, new float[] { 5, -5 }, new float[] { -5, 5 }, new float[] { 5, 5 } };
             // same four round pieces as the app loader: quarter discs, centre of each piece at the middle, 2.3 unit gap
             float[][] ctr = { new float[] { 11.35f, 11.35f }, new float[] { 12.65f, 11.35f }, new float[] { 11.35f, 12.65f }, new float[] { 12.65f, 12.65f } };
             float[] start = { 180, 270, 90, 0 };
@@ -695,6 +701,10 @@ namespace GITLIBSetup
 
         void RunInstall(string dir, bool desk)
         {
+#if UPDATER
+            RunUpdaterDownload();
+            return;
+#endif
             try
             {
                 Prog(3, "Closing GITLIB…");
@@ -750,6 +760,12 @@ namespace GITLIBSetup
                     }
                 }
                 catch { }
+                try
+                {
+                    using (var us2 = asm.GetManifestResourceStream("updater.exe"))
+                        if (us2 != null) using (var uo2 = new FileStream(Path.Combine(dir, "Updater.exe"), FileMode.Create, FileAccess.Write)) us2.CopyTo(uo2);
+                }
+                catch { }
                 try { Core.MakeShortcut(Core.StartMenuLnk(), exe, dir); } catch { }
                 try { if (desk) Core.MakeShortcut(Core.DesktopLnk(), exe, dir); else if (File.Exists(Core.DesktopLnk())) File.Delete(Core.DesktopLnk()); } catch { }
                 Core.RefreshIcons();
@@ -759,7 +775,7 @@ namespace GITLIBSetup
                 {
                     k.SetValue("DisplayName", Core.AppName);
                     k.SetValue("DisplayVersion", Core.Version());
-                    k.SetValue("Publisher", Core.AppName);
+                    k.SetValue("Publisher", "VisualC5x");
                     k.SetValue("InstallLocation", dir);
                     k.SetValue("DisplayIcon", exe + ",0");
                     k.SetValue("UninstallString", "\"" + un + "\" /uninstall");
@@ -775,6 +791,78 @@ namespace GITLIBSetup
             catch (Exception ex) { errorText = ex.Message; workFailed = true; }
         }
         string installedExe;
+
+#if UPDATER
+        // Installed next to the app by Setup. Downloads the newest GITLIB-Setup.exe from GitHub Releases,
+        // CHECKS it (SHA-256 from the release + Authenticode signature pinned to this Updater's own signer), and only then runs it.
+        static string Get(string url)
+        {
+            var rq = (HttpWebRequest)WebRequest.Create(url);
+            rq.UserAgent = "GITLIB-Updater"; rq.Accept = "application/vnd.github+json"; rq.Timeout = 20000;
+            using (var rs = rq.GetResponse()) using (var sr = new StreamReader(rs.GetResponseStream())) return sr.ReadToEnd();
+        }
+        static string Ps(string script)
+        {
+            var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + script.Replace("\"", "\\\"") + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            using (var p = Process.Start(psi)) { string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(30000); return o.Trim(); }
+        }
+        void RunUpdaterDownload()
+        {
+            string setup = null;
+            try
+            {
+                Prog(5, "Looking for the newest version…");
+                string json = Get("https://api.github.com/repos/VisualC5x/GITLIB/releases/latest");
+                const string pre = "https://github\\.com/VisualC5x/GITLIB/releases/download/[^\"/]+/";
+                var m = System.Text.RegularExpressions.Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"(" + pre + "GITLIB-Setup\\.exe)\"");
+                var h = System.Text.RegularExpressions.Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"(" + pre + "GITLIB-Setup\\.exe\\.sha256)\"");
+                if (!m.Success) throw new Exception("No Setup file was found in the latest release.");
+                if (!h.Success) throw new Exception("The release has no SHA-256 file, so the update was refused.");
+
+                string expected;
+                { var rq = (HttpWebRequest)WebRequest.Create(h.Groups[1].Value); rq.UserAgent = "GITLIB-Updater"; rq.Timeout = 20000;
+                  using (var rs = rq.GetResponse()) using (var sr = new StreamReader(rs.GetResponseStream())) expected = sr.ReadToEnd().Trim().Split(' ', '\t', '\r', '\n')[0].ToLowerInvariant(); }
+                if (expected.Length != 64) throw new Exception("The SHA-256 file is not valid.");
+
+                setup = Path.Combine(Path.GetTempPath(), "GITLIB-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+                Prog(10, "Downloading the update…");
+                var dl = (HttpWebRequest)WebRequest.Create(m.Groups[1].Value);
+                dl.UserAgent = "GITLIB-Updater"; dl.Timeout = 30000;
+                using (var rs = dl.GetResponse())
+                {
+                    long total = rs.ContentLength, done = 0; var buf = new byte[65536]; int n;
+                    using (var ins = rs.GetResponseStream()) using (var o = new FileStream(setup, FileMode.CreateNew))
+                        while ((n = ins.Read(buf, 0, buf.Length)) > 0) { o.Write(buf, 0, n); done += n; if (total > 0) Prog(10 + (int)(70.0 * done / total), null); }
+                }
+
+                Prog(85, "Checking the file…");
+                string actual;
+                using (var sha = System.Security.Cryptography.SHA256.Create()) using (var fs = File.OpenRead(setup))
+                    actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                if (actual != expected) throw new Exception("The downloaded file does not match its SHA-256. Update refused.");
+
+                // If this Updater is signed, the new Setup must be signed by the SAME certificate.
+                string mine = Ps("$s=Get-AuthenticodeSignature -LiteralPath '" + Application.ExecutablePath.Replace("'", "''") + "'; if($s.Status -eq 'Valid'){$s.SignerCertificate.Thumbprint}");
+                if (mine.Length == 40)
+                {
+                    string theirs = Ps("$s=Get-AuthenticodeSignature -LiteralPath '" + setup.Replace("'", "''") + "'; if($s.Status -eq 'Valid'){$s.SignerCertificate.Thumbprint}");
+                    if (!string.Equals(mine, theirs, StringComparison.OrdinalIgnoreCase)) throw new Exception("The new Setup is not signed by the same publisher. Update refused.");
+                }
+
+                Prog(95, "Starting the update…");
+                Core.KillApp();
+                Process.Start(new ProcessStartInfo(setup, "/update") { UseShellExecute = true });
+                Prog(100, "Done");
+                updaterLaunched = true; workDone = true;
+            }
+            catch (Exception ex)
+            {
+                try { if (setup != null && File.Exists(setup)) File.Delete(setup); } catch { }
+                errorText = ex.Message; workFailed = true;
+            }
+        }
+        volatile bool updaterLaunched;
+#endif
 
         static void InstallWebView2()
         {

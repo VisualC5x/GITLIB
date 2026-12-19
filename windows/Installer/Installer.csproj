@@ -15,9 +15,9 @@
     <InformationalVersion>$(Version)</InformationalVersion>
     <Product>GITLIB</Product>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Company>VisualC5 (LNTB017)</Company>
-    <Authors>VisualC5 (LNTB017)</Authors>
-    <Copyright>VisualC5 (LNTB017)</Copyright>
+    <Company>VisualC5x</Company>
+    <Authors>VisualC5x</Authors>
+    <Copyright>VisualC5x</Copyright>
     <Description>GITLIB Setup</Description>
     <DebugType>none</DebugType>
   </PropertyGroup>
@@ -37,6 +37,7 @@
     <EmbeddedResource Include="..\app.ico" LogicalName="app.ico" />
     <!-- The CI workflow zips the finished app into this file before building the installer. -->
     <!-- The CI workflow builds Uninstall.exe first and drops it here so Setup can install it next to the app. -->
+    <EmbeddedResource Include="updater.exe" LogicalName="updater.exe" Condition="Exists('updater.exe')" />
     <EmbeddedResource Include="uninstall.exe" LogicalName="uninstall.exe" Condition="Exists('uninstall.exe')" />
     <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" Condition="Exists('payload.zip')" />
   </ItemGroup>

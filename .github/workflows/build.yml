@@ -45,6 +45,9 @@ jobs:
           fi
 
       - name: Build release APK
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon --stacktrace -PappVersionName=${{ steps.v.outputs.version }} -PappVersionCode=${{ steps.v.outputs.code }}
 
       - name: Name the APK
@@ -77,24 +80,51 @@ jobs:
         shell: pwsh
         run: dotnet build windows/Uninstaller/Uninstaller.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/un
 
-      - name: Pack the app into the installer and the updater
+      - name: Build the Updater, sign, and pack the app into Setup
         shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          PFX_PASS: ${{ secrets.WIN_CERT_PASSWORD }}
         run: |
           if (-not (Test-Path out/app/GITLIB.exe)) { throw "GITLIB.exe was not built" }
           if (-not (Test-Path out/un/Uninstall.exe)) { throw "Uninstall.exe was not built" }
+          dotnet build windows/Updater/Updater.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/updater
+
+          # signing helper (does nothing when no certificate secret is set)
+          $pfx = $null
+          if (-not [string]::IsNullOrEmpty($env:PFX_B64)) {
+            $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+            $st = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          } else { Write-Host "No signing certificate secret set: files stay unsigned." }
+          function Sign($f) {
+            if ($pfx) {
+              & $st sign /f $pfx /p $env:PFX_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "GITLIB by VisualC5x" $f
+              if ($LASTEXITCODE -ne 0) { Remove-Item $pfx -Force; throw "signtool failed on $f" }
+            }
+          }
+          Sign out/app/GITLIB.exe
+          Sign out/un/Uninstall.exe
+          Sign out/updater/Updater.exe
+
           Compress-Archive -Path out/app/* -DestinationPath windows/Installer/payload.zip -Force
           Copy-Item out/un/Uninstall.exe windows/Installer/uninstall.exe
+          Copy-Item out/updater/Updater.exe windows/Installer/updater.exe
           dotnet build windows/Installer/Installer.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/setup
-          dotnet build windows/Updater/Updater.csproj -c Release -p:Version=${{ steps.v.outputs.version }} -o out/updater
           Copy-Item out/setup/GITLIB-Setup.exe GITLIB-Setup.exe
-          Copy-Item out/updater/GITLIB-Updater.exe GITLIB-Updater.exe
+          Sign GITLIB-Setup.exe
+          if ($pfx) { Remove-Item $pfx -Force }
+
+          # SHA-256 of the final Setup: the Updater refuses any update that does not match it
+          $h = (Get-FileHash GITLIB-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path GITLIB-Setup.exe.sha256 -Value "$h  GITLIB-Setup.exe" -NoNewline -Encoding ascii
 
       - uses: actions/upload-artifact@v4
         with:
           name: GITLIB-windows
           path: |
             GITLIB-Setup.exe
-            GITLIB-Updater.exe
+            GITLIB-Setup.exe.sha256
 
   release:
     needs: [android, windows]

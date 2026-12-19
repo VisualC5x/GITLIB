@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <Platforms>x64</Platforms>
-    <AssemblyName>GITLIB-Updater</AssemblyName>
+    <AssemblyName>Updater</AssemblyName>
     <RootNamespace>GITLIBSetup</RootNamespace>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);UPDATER</DefineConstants>
@@ -17,9 +17,9 @@
     <Version>2.2.0</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Product>GITLIB</Product>
-    <Company>VisualC5 (LNTB017)</Company>
-    <Authors>VisualC5 (LNTB017)</Authors>
-    <Copyright>VisualC5 (LNTB017)</Copyright>
+    <Company>VisualC5x</Company>
+    <Authors>VisualC5x</Authors>
+    <Copyright>VisualC5x</Copyright>
     <Description>GITLIB Updater</Description>
     <DebugType>none</DebugType>
   </PropertyGroup>
@@ -37,8 +37,6 @@
     <EmbeddedResource Include="..\Installer\logo_full.png" LogicalName="logo_full.png" />
     <EmbeddedResource Include="..\Installer\logo_mask.png" LogicalName="logo_mask.png" />
     <EmbeddedResource Include="..\app.ico" LogicalName="app.ico" />
-    <EmbeddedResource Include="..\Installer\uninstall.exe" LogicalName="uninstall.exe" Condition="Exists('..\Installer\uninstall.exe')" />
-    <EmbeddedResource Include="..\Installer\payload.zip" LogicalName="payload.zip" Condition="Exists('..\Installer\payload.zip')" />
   </ItemGroup>
 
 </Project>

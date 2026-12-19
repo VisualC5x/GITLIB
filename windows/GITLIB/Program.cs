@@ -7,6 +7,7 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -53,6 +54,25 @@ namespace GITLIB
 
     public class MainForm : Form
     {
+        /// <summary>Files and folders the person picked with the system dialogs. /__file refuses everything else (and always the token vault).</summary>
+        public static readonly System.Collections.Generic.List<string> Allowed = new System.Collections.Generic.List<string>();
+        public static string AllowThen(string p) { Allow(p); return ""; }
+        public static void Allow(string p) { if (!string.IsNullOrEmpty(p)) lock (Allowed) Allowed.Add(Path.GetFullPath(p)); }
+        static bool IsAllowed(string p)
+        {
+            try
+            {
+                string full = Path.GetFullPath(p);
+                string lad = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (full.StartsWith(Path.Combine(lad, "GITLIB") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && full.IndexOf("vault", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                lock (Allowed)
+                    foreach (var a in Allowed)
+                        if (string.Equals(full, a, StringComparison.OrdinalIgnoreCase) || full.StartsWith(a.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
+            return false;
+        }
+
         const int WM_GETMINMAXINFO = 0x0024, WM_NCCALCSIZE = 0x0083, WM_NCHITTEST = 0x0084, WM_NCLBUTTONDOWN = 0x00A1;
         const int WS_THICKFRAME = 0x00040000, WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000, WS_SYSMENU = 0x00080000;
         const int HTCAPTION = 2, HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14, HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
@@ -181,6 +201,11 @@ namespace GITLIB
                     m.Result = IntPtr.Zero;
                     return;
                 }
+            }
+            if (m.Msg == 0x0086) // WM_NCACTIVATE: stop Windows repainting a white frame when the window loses/gets focus
+            {
+                m.Result = (IntPtr)1;
+                return;
             }
             if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
             {
@@ -332,7 +357,7 @@ namespace GITLIB
                         int i = kv.IndexOf('=');
                         if (i > 0 && kv.Substring(0, i) == "u") src = Uri.UnescapeDataString(kv.Substring(i + 1).Replace('+', ' '));
                     }
-                    if (src != null && File.Exists(src))
+                    if (src != null && IsAllowed(src) && File.Exists(src))
                     {
                         var fs = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                         e.Response = env.CreateWebResourceResponse(fs, 200, "OK", "Content-Type: application/octet-stream\nAccess-Control-Allow-Origin: *");
@@ -348,7 +373,7 @@ namespace GITLIB
                 if (full.StartsWith(Path.GetFullPath(AssetsDir), StringComparison.OrdinalIgnoreCase) && File.Exists(full))
                 {
                     var ms = new MemoryStream(File.ReadAllBytes(full));
-                    e.Response = env.CreateWebResourceResponse(ms, 200, "OK", "Content-Type: " + Mime(full) + "\nCache-Control: no-store");
+                    e.Response = env.CreateWebResourceResponse(ms, 200, "OK", "Content-Type: " + Mime(full) + "\nCache-Control: no-store\nX-Content-Type-Options: nosniff");
                 }
                 else e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
             }
@@ -363,6 +388,10 @@ namespace GITLIB
     {
         readonly MainForm f;
         public Bridge(MainForm form) { f = form; }
+
+        [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
+        /// <summary>Blocks screenshots, screen recording and remote screen sharing of this window (WDA_EXCLUDEFROMCAPTURE).</summary>
+        public void secure(bool on) { f.Do(delegate { try { SetWindowDisplayAffinity(f.Handle, on ? 0x11u : 0u); } catch { } }); }
 
         static string Q(string s)
         {
@@ -436,7 +465,7 @@ namespace GITLIB
                     d.Title = "Choose a ZIP file";
                     d.Filter = "ZIP / GITLIB backup (*.zip;*.gitlib)|*.zip;*.gitlib|All files (*.*)|*.*";
                     if (d.ShowDialog(f) == DialogResult.OK)
-                        f.Js("window.onPicked&&window.onPicked({\"kind\":\"zip\",\"uri\":" + Q(d.FileName) + ",\"name\":" + Q(Path.GetFileName(d.FileName)) + "})");
+                        f.Js(MainForm.AllowThen(d.FileName) + "window.onPicked&&window.onPicked({\"kind\":\"zip\",\"uri\":" + Q(d.FileName) + ",\"name\":" + Q(Path.GetFileName(d.FileName)) + "})");
                     else f.Js("window.onPicked&&window.onPicked(null)");
                 }
             });
@@ -450,7 +479,7 @@ namespace GITLIB
                 {
                     d.Description = "Choose the folder to push";
                     if (d.ShowDialog(f) == DialogResult.OK)
-                        f.Js("window.onPicked&&window.onPicked({\"kind\":\"folder\",\"uri\":" + Q(d.SelectedPath) + ",\"name\":" + Q(Path.GetFileName(d.SelectedPath.TrimEnd('\\'))) + "})");
+                        f.Js(MainForm.AllowThen(d.SelectedPath) + "window.onPicked&&window.onPicked({\"kind\":\"folder\",\"uri\":" + Q(d.SelectedPath) + ",\"name\":" + Q(Path.GetFileName(d.SelectedPath.TrimEnd('\\'))) + "})");
                     else f.Js("window.onPicked&&window.onPicked(null)");
                 }
             });
@@ -511,8 +540,16 @@ namespace GITLIB
         public void notifyDone(string title, string text) { f.Balloon(title, text); }
 
         // ---------- network ----------
+        static bool GitHubHost(string u)
+        {
+            Uri x; if (!Uri.TryCreate(u, UriKind.Absolute, out x) || x.Scheme != Uri.UriSchemeHttps) return false;
+            string h = x.Host.ToLowerInvariant();
+            return h == "api.github.com" || h == "github.com" || h.EndsWith(".githubusercontent.com") || h == "objects.githubusercontent.com";
+        }
+
         static HttpWebResponse OpenFollow(string url, string token, string accept)
         {
+            if (!GitHubHost(url)) throw new IOException("Blocked: only GitHub addresses are allowed.");
             string u = url, tok = token, acc = accept;
             for (int i = 0; i < 6; i++)
             {
@@ -520,7 +557,7 @@ namespace GITLIB
                 rq.AllowAutoRedirect = false;
                 rq.Timeout = 30000; rq.ReadWriteTimeout = 60000;
                 rq.UserAgent = "GITLIB";
-                if (!string.IsNullOrEmpty(tok)) rq.Headers["Authorization"] = "Bearer " + tok;
+                if (!string.IsNullOrEmpty(tok) && new Uri(u).Host.ToLowerInvariant() == "api.github.com") rq.Headers["Authorization"] = "Bearer " + tok;
                 rq.Accept = string.IsNullOrEmpty(acc) ? "application/vnd.github+json" : acc;
                 HttpWebResponse rs;
                 try { rs = (HttpWebResponse)rq.GetResponse(); }
@@ -530,7 +567,7 @@ namespace GITLIB
                 {
                     string l = rs.Headers["Location"]; rs.Close();
                     if (string.IsNullOrEmpty(l)) throw new IOException("Bad redirect");
-                    u = new Uri(new Uri(u), l).ToString(); tok = null; acc = "*/*"; continue;
+                    u = new Uri(new Uri(u), l).ToString(); tok = null; acc = "*/*"; if (!GitHubHost(u) && !u.Contains(".blob.core.windows.net")) throw new IOException("Blocked redirect"); continue;
                 }
                 return rs;
             }
@@ -655,12 +692,178 @@ namespace GITLIB
         }
 
         // ---------- install / open ----------
+
+        // ---------- secure token vault (Windows DPAPI, this Windows user only) ----------
+        static byte[] _ent;
+        static byte[] Entropy
+        {
+            get
+            {
+                if (_ent != null) return _ent;
+                string kf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GITLIB", "vault.key");
+                byte[] k = null;
+                try { if (File.Exists(kf)) k = ProtectedData.Unprotect(File.ReadAllBytes(kf), null, DataProtectionScope.CurrentUser); } catch { }
+                if (k == null || k.Length != 32)
+                {
+                    k = new byte[32];
+                    using (var r = new RNGCryptoServiceProvider()) r.GetBytes(k);
+                    Directory.CreateDirectory(Path.GetDirectoryName(kf));
+                    File.WriteAllBytes(kf, ProtectedData.Protect(k, null, DataProtectionScope.CurrentUser));
+                }
+                var salt = Encoding.UTF8.GetBytes("GITLIB.vault.v2|VisualC5x");
+                _ent = new byte[k.Length + salt.Length]; Buffer.BlockCopy(k, 0, _ent, 0, k.Length); Buffer.BlockCopy(salt, 0, _ent, k.Length, salt.Length);
+                return _ent;
+            }
+        }
+        static string VaultDir()
+        {
+            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GITLIB", "vault");
+            Directory.CreateDirectory(d);
+            return d;
+        }
+        static string VaultFile(string id)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in id ?? "") sb.Append(char.IsLetterOrDigit(c) ? c : '_');
+            return Path.Combine(VaultDir(), sb.ToString() + ".bin");
+        }
+        public bool vaultSet(string id, string token)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(id)) return false;
+                if (string.IsNullOrEmpty(token)) { vaultDel(id); return true; }
+                File.WriteAllBytes(VaultFile(id), ProtectedData.Protect(Encoding.UTF8.GetBytes(token), Entropy, DataProtectionScope.CurrentUser));
+                return true;
+            }
+            catch { return false; }
+        }
+        public string vaultGet(string id)
+        {
+            try
+            {
+                string f = VaultFile(id);
+                if (!File.Exists(f)) return "";
+                byte[] raw = File.ReadAllBytes(f);
+                try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(raw, Entropy, DataProtectionScope.CurrentUser)); }
+                catch
+                {
+                    // vault entry from 2.6.0 (old entropy): read it once and re-encrypt with the stronger key
+                    string t = Encoding.UTF8.GetString(ProtectedData.Unprotect(raw, Encoding.UTF8.GetBytes("GITLIB.vault.v1|VisualC5x"), DataProtectionScope.CurrentUser));
+                    vaultSet(id, t); return t;
+                }
+            }
+            catch { return ""; }
+        }
+        public void vaultDel(string id) { try { string f = VaultFile(id); if (File.Exists(f)) File.Delete(f); } catch { } }
+        public void vaultClear() { try { foreach (var x in Directory.GetFiles(VaultDir())) { try { File.Delete(x); } catch { } } } catch { } }
+
+        // ---------- GitHub OAuth (Device Flow, no client secret inside the app) ----------
+        public void oauthPost(object id, string path, string form)
+        {
+            int rid = Convert.ToInt32(id);
+            new Thread(delegate ()
+            {
+                int code = 0; string text = "error";
+                try
+                {
+                    if (path != "/login/device/code" && path != "/login/oauth/access_token") throw new Exception("blocked");
+                    var rq = (HttpWebRequest)WebRequest.Create("https://github.com" + path);
+                    rq.Method = "POST"; rq.UserAgent = "GITLIB"; rq.Accept = "application/json";
+                    rq.ContentType = "application/x-www-form-urlencoded"; rq.Timeout = 20000;
+                    var body = Encoding.UTF8.GetBytes(form ?? "");
+                    using (var o = rq.GetRequestStream()) o.Write(body, 0, body.Length);
+                    HttpWebResponse rs;
+                    try { rs = (HttpWebResponse)rq.GetResponse(); }
+                    catch (WebException ex) { if (ex.Response == null) throw; rs = (HttpWebResponse)ex.Response; }
+                    using (rs) { code = (int)rs.StatusCode; using (var sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) text = sr.ReadToEnd(); }
+                }
+                catch (Exception ex) { code = 0; text = ex.Message; }
+                f.Js("window.onOAuth&&window.onOAuth({\"id\":" + rid + ",\"code\":" + code + ",\"text\":" + Q(text) + "})");
+            }) { IsBackground = true }.Start();
+        }
+
+
+        // ---------- GitHub OAuth in the browser (authorization code + PKCE, loopback redirect http://localhost:PORT/callback) ----------
+        static string B64Url(byte[] b) { return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+
+        public void oauthBrowser(object id, string clientId, string scope, string secretId, string port)
+        {
+            int rid = Convert.ToInt32(id);
+            new Thread(delegate ()
+            {
+                int code = 0; string text = "error";
+                HttpListener hl = null;
+                try
+                {
+                    if (string.IsNullOrEmpty(clientId) || !System.Text.RegularExpressions.Regex.IsMatch(clientId, "^[A-Za-z0-9._-]{8,64}$")) throw new Exception("The Client ID is not valid.");
+                    int pt; if (!int.TryParse(port, out pt) || pt < 1024 || pt > 65535) pt = 8910;
+                    string secret = vaultGet(secretId);
+                    if (string.IsNullOrEmpty(secret)) throw new Exception("No client secret saved.");
+
+                    byte[] r1 = new byte[32], r2 = new byte[16];
+                    using (var rng = new RNGCryptoServiceProvider()) { rng.GetBytes(r1); rng.GetBytes(r2); }
+                    string verifier = B64Url(r1), state = B64Url(r2), challenge;
+                    using (var sha = SHA256.Create()) challenge = B64Url(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
+                    string redirect = "http://localhost:" + pt + "/callback";
+
+                    hl = new HttpListener();
+                    hl.Prefixes.Add("http://localhost:" + pt + "/");
+                    hl.Start();
+
+                    string url = "https://github.com/login/oauth/authorize?client_id=" + Uri.EscapeDataString(clientId)
+                        + "&redirect_uri=" + Uri.EscapeDataString(redirect)
+                        + "&scope=" + Uri.EscapeDataString(scope ?? "repo")
+                        + "&state=" + state + "&code_challenge=" + challenge + "&code_challenge_method=S256";
+                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+                    var ar = hl.BeginGetContext(null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(180000)) throw new Exception("Timed out waiting for GitHub (3 minutes).");
+                    var ctx = hl.EndGetContext(ar);
+                    var q = ctx.Request.QueryString;
+                    bool good = ctx.Request.Url.AbsolutePath == "/callback" && q["state"] == state && !string.IsNullOrEmpty(q["code"]);
+                    string page = "<html><head><meta charset=utf-8><title>GITLIB</title></head><body style=\"background:#010409;color:#e6edf3;font-family:Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0\"><div style=\"text-align:center\"><h2>" + (good ? "GITLIB is connected" : "Sign-in failed") + "</h2><p>You can close this tab and go back to GITLIB.</p></div></body></html>";
+                    var pb = Encoding.UTF8.GetBytes(page);
+                    ctx.Response.ContentType = "text/html; charset=utf-8"; ctx.Response.ContentLength64 = pb.Length;
+                    ctx.Response.Headers["Cache-Control"] = "no-store";
+                    ctx.Response.OutputStream.Write(pb, 0, pb.Length); ctx.Response.Close();
+                    if (q["error"] != null) throw new Exception(q["error_description"] ?? q["error"]);
+                    if (!good) throw new Exception("GitHub answered with a wrong state. Sign-in was cancelled for safety.");
+
+                    var rq = (HttpWebRequest)WebRequest.Create("https://github.com/login/oauth/access_token");
+                    rq.Method = "POST"; rq.UserAgent = "GITLIB"; rq.Accept = "application/json";
+                    rq.ContentType = "application/x-www-form-urlencoded"; rq.Timeout = 20000;
+                    var body = Encoding.UTF8.GetBytes("client_id=" + Uri.EscapeDataString(clientId) + "&client_secret=" + Uri.EscapeDataString(secret)
+                        + "&code=" + Uri.EscapeDataString(q["code"]) + "&redirect_uri=" + Uri.EscapeDataString(redirect) + "&code_verifier=" + Uri.EscapeDataString(verifier));
+                    using (var o = rq.GetRequestStream()) o.Write(body, 0, body.Length);
+                    HttpWebResponse rs;
+                    try { rs = (HttpWebResponse)rq.GetResponse(); }
+                    catch (WebException ex) { if (ex.Response == null) throw; rs = (HttpWebResponse)ex.Response; }
+                    using (rs) { code = (int)rs.StatusCode; using (var sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) text = sr.ReadToEnd(); }
+                }
+                catch (Exception ex) { code = 0; text = "{\"error\":\"failed\",\"error_description\":" + Q(ex.Message) + "}"; }
+                finally { try { if (hl != null) hl.Close(); } catch { } }
+                f.Js("window.onOAuth&&window.onOAuth({\"id\":" + rid + ",\"code\":" + code + ",\"text\":" + Q(text) + "})");
+            }) { IsBackground = true }.Start();
+        }
+
+        // ---------- install location ----------
+        public void openInstallDir()
+        {
+            try { Process.Start("explorer.exe", "\"" + AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\') + "\""); } catch { }
+        }
+        public string installDir() { return AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'); }
+
         public void runInstaller(string path)
         {
             try
             {
-                if (!File.Exists(path)) return;
-                Process.Start(new ProcessStartInfo(path, "/update") { UseShellExecute = true });
+                // Prefer the Updater that Setup installed next to the app; it downloads and runs the new Setup itself.
+                string upd = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Updater.exe");
+                string target = File.Exists(upd) ? upd : path;
+                string args = File.Exists(upd) ? "" : "/update"; // the Updater downloads and verifies the Setup itself
+                if (!File.Exists(target)) return;
+                Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true });
                 f.Do(delegate { Application.Exit(); });
             }
             catch { }

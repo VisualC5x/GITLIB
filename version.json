@@ -1,17 +1,11 @@
 {
-  "version": "2.5.0",
+  "version": "2.7.1",
   "added": [
-    "Windows: Setup, Updater and Uninstall are now three separate programs (GITLIB-Setup.exe, GITLIB-Updater.exe, Uninstall.exe); the app updates itself with the Updater",
-    "Windows installer: Update button is green, Install button is red",
-    "Settings > Backup: back up accounts, settings and history into one .gitlib file and restore it later or on another device",
-    "Designed buttons for choosing ZIP files, folders and backups",
-    "Windows installer: loading now matches the app (four round pieces, then the cat pulses in the same spot), blue \"Setup\" next to the version, red Install button, dark rounded window",
-    "Windows app: dark rounded window with no white border",
-    "Updates always come from the latest release of github.com/VisualC5x/GITLIB; after a Windows update the icon is refreshed on shortcuts and taskbar",
-    "Creator shown as VisualC5 (LNTB017) in About and in the exe properties"
+    "MAIN UPDATE: GitHub OAuth sign-in in your browser on GitHub's own authorize page, on Windows and Android (authorization code + PKCE, redirect to http://localhost:8910/callback), with an \"Open this link?\" question first",
+    "MAIN UPDATE: unlimited tokens, each with its own custom name (rename any time) and a separate token for every repository",
+    "Device Flow sign-in (code) stays as a second option",
+    "Your OAuth client secret is saved encrypted in the vault only, never in the app files",
+    "Only github.com links can be opened by sign-in"
   ],
-  "fixed": [
-    "White border around the Windows app window",
-    "Installer loading animation did not match the app loading"
-  ]
+  "fixed": []
 }

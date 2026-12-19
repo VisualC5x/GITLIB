@@ -12,11 +12,11 @@
     <RootNamespace>GITLIB</RootNamespace>
     <ApplicationIcon>..\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.5.0</Version>
+    <Version>2.7.1</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
-    <Company>VisualC5 (LNTB017)</Company>
-    <Authors>VisualC5 (LNTB017)</Authors>
-    <Copyright>VisualC5 (LNTB017)</Copyright>
+    <Company>VisualC5x</Company>
+    <Authors>VisualC5x</Authors>
+    <Copyright>VisualC5x</Copyright>
     <Product>GITLIB</Product>
     <Description>GITLIB</Description>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -25,6 +25,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.Security" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2592.51" />
   </ItemGroup>
 

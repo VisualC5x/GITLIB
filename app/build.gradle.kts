@@ -18,9 +18,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("../gitdrop.keystore")
-            storePassword = "gitdrop123"
+            storePassword = System.getenv("ANDROID_STORE_PASSWORD") ?: "gitdrop123"
             keyAlias = "gitdrop"
-            keyPassword = "gitdrop123"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "gitdrop123"
         }
     }
 

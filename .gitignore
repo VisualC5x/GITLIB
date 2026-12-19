@@ -6,3 +6,6 @@ windows/**/bin/
 windows/**/obj/
 windows/Installer/payload.zip
 out/
+*.pfx
+*.p12
+*.snk

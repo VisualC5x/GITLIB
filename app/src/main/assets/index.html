@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#010409">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src https: data: blob:; connect-src 'self' https://api.github.com https://github.com https://*.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <title>GITLIB</title>
 <style>
 :root{
@@ -512,12 +513,42 @@ const logo=()=>{const id='oc'+(++_lid);return `<svg viewBox="0 0 108 108" width=
 
 /* ---------- state ---------- */
 const DEF={accounts:[],active:null,recents:[],form:{repo:'',branch:'',message:'',subdir:'',source:null},
- s:{branch:'main',message:'Update from GITLIB',ignore:'node_modules,.git,.gradle,build,.idea,.DS_Store',stripRoot:true,deleteRemoved:false,concurrency:4,notify:true,anim:true,keepAlive:true,autoCreate:false,privateRepo:true,maxMB:50,accent:'#388bfd',navPos:'left',setPos:'left',wcPos:'right',committerName:'',committerEmail:'',confirmPush:false,recentLimit:30,autoApk:true,autoUpdate:true}};
+ s:{branch:'main',message:'Update from GITLIB',ignore:'node_modules,.git,.gradle,build,.idea,.DS_Store',stripRoot:true,deleteRemoved:false,concurrency:4,notify:true,anim:true,keepAlive:true,autoCreate:false,privateRepo:true,maxMB:50,accent:'#388bfd',secureScreen:true,navPos:'left',setPos:'left',wcPos:'right',committerName:'',committerEmail:'',confirmPush:false,recentLimit:30,autoApk:true,autoUpdate:true}};
 let S;
 try{S=JSON.parse(localStorage.gd||'{}');S.s=Object.assign({},DEF.s,S.s||{});S.form=Object.assign({},DEF.form,S.form||{});S.accounts=S.accounts||[];S.recents=S.recents||[];if(S.active===undefined)S.active=null}
 catch(e){S=JSON.parse(JSON.stringify(DEF))}
-const save=()=>{try{localStorage.gd=JSON.stringify(S)}catch(e){}};
+/* Tokens live only in the OS vault (Windows DPAPI / Android Keystore).
+   In memory an account has NO token field: "token" is a hidden getter that asks the vault each time,
+   so it can never end up in localStorage, JSON, backups-by-accident, logs or the page state. */
+const HASVAULT=typeof window.Android!=='undefined'&&Ab('vaultGet','_probe')!==undefined;
+function hide(a){
+  if(!HASVAULT||!a)return;
+  const id=a.id;
+  if(Object.prototype.hasOwnProperty.call(a,'token')&&Object.getOwnPropertyDescriptor(a,'token').enumerable){
+    const t=a.token;delete a.token;if(t)Ab('vaultSet',id,t)}
+  if(!Object.getOwnPropertyDescriptor(a,'token'))
+    Object.defineProperty(a,'token',{enumerable:false,configurable:true,get:()=>Ab('vaultGet',id)||'',set:v=>{Ab('vaultSet',id,v||'')}});
+}
+function vaultLoad(){S.accounts.forEach(hide);return S.accounts.some(a=>a.id)}
+const save=()=>{try{
+  S.accounts.forEach(hide);
+  localStorage.gd=JSON.stringify(S);
+}catch(e){}};
+if(vaultLoad())save();
+setTimeout(()=>Ab('secure',S.s.secureScreen!==false),0);
+/* a token must never appear in an error toast or log */
+const redact=t=>String(t==null?'':t).replace(/(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g,'[token hidden]');
+S.repoTok=(S.repoTok&&typeof S.repoTok==='object')?S.repoTok:{};
 const acct=()=>S.accounts.find(a=>a.id===S.active)||S.accounts[0]||null;
+/* every token has its own name; a repository can be pinned to a specific token */
+const repoOf=x=>{const m=String(x||'').match(/\/repos\/([^\/?#]+\/[^\/?#]+)/);return m?m[1]:''};
+const acctFor=full=>{const id=full&&S.repoTok[String(full).toLowerCase()];return (id&&S.accounts.find(a=>a.id===id))||acct()};
+const tokFor=full=>{const a=acctFor(full);return (a&&a.token)||''};
+const acctName=a=>a?(a.label||a.login):'';
+function newAcct(j,token,scopes,label){
+  const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  S.accounts.push({id,login:j.login,name:j.name,avatar:j.avatar_url,token,scopes,label:(label||'').trim()||j.login});
+  S.active=id;save();return id}
 let TAB='push',LAST=null,RUN=null,PICK_CB=null,REPOS={},BR={};
 const TABS=[['push','Push','push'],['library','Library','box'],['manage','Repository','repo'],['activity','Activity','term'],['settings','Settings','gear']];
 
@@ -538,7 +569,7 @@ function applyTheme(){
   placeSide();
 }
 let tt;
-function toast(m,k=''){const t=$('#toast');t.textContent=m;t.className='on '+k;clearTimeout(tt);tt=setTimeout(()=>t.className='',2600)}
+function toast(m,k=''){const t=$('#toast');t.textContent=redact(m);t.className='on '+k;clearTimeout(tt);tt=setTimeout(()=>t.className='',2600)}
 
 /* ---------- sheet ---------- */
 let sheetOpen=false,OPENRUN=null,WATCH=null;
@@ -553,7 +584,7 @@ window.onBack=()=>{if(sheetOpen){closeSheet();return true}if(TAB==='manage'&&VW)
 
 /* ---------- GitHub API ---------- */
 async function api(path,o={}){
-  const {method='GET',body,signal,token}=o;const t=token||(acct()&&acct().token);
+  const {method='GET',body,signal,token}=o;const t=token||tokFor(repoOf(path));
   for(let a=0;;a++){
     let r;
     try{r=await fetch(path.startsWith('http')?path:'https://api.github.com'+path,{method,signal,headers:Object.assign(t?{Authorization:'Bearer '+t}:{},{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
@@ -884,17 +915,100 @@ function editSheet(r){
 }
 
 function addAccountSheet(){
-  openSheet('Add GitHub account','key',`<div class="lbl">Personal access token</div><input class="in" id="tk" type="password" placeholder="ghp_… or github_pat_…" autocapitalize="off" spellcheck="false">
+  openSheet('Add GitHub account','key',`<div class="lbl">Token name</div><input class="in" id="tkn" placeholder="e.g. Work, Personal, Game repos" maxlength="40" autocomplete="off" style="margin-bottom:10px"><div class="lbl">Personal access token</div><input class="in" id="tk" type="password" placeholder="ghp_… or github_pat_…" autocapitalize="off" spellcheck="false">
    <div class="hint">Needs repo write access. Tap the eye to check what you typed.</div>
    <div class="row" style="margin-top:12px"><button class="btn" id="tke">${ic('eye',16)}</button><button class="btn blue" style="flex:1" id="tkok">${ic('check',16)}Verify &amp; save</button></div>`,b=>{
     $('#tke',b).onclick=()=>{const i=$('#tk',b);i.type=i.type==='password'?'text':'password'};
     $('#tkok',b).onclick=async()=>{
       const token=$('#tk',b).value.trim();if(!token)return toast('Paste a token','err');
       try{const {j,r}=await api('/user',{token,raw:true});
-        const id='a'+j.id;S.accounts=S.accounts.filter(a=>a.id!==id);
-        S.accounts.push({id,login:j.login,name:j.name,avatar:j.avatar_url,token,scopes:r.scopes?'scopes: '+r.scopes:'fine-grained token'});
-        S.active=id;save();closeSheet();toast('Signed in as '+j.login,'ok');render()}
+        newAcct(j,token,r.scopes?'scopes: '+r.scopes:'fine-grained token',$('#tkn',b).value);
+        closeSheet();toast('Token added as '+j.login,'ok');render()}
       catch(e){toast(e.status===401?'Invalid token':e.message,'err')}};
+  });
+}
+
+/* ---------- encrypted backup ---------- */
+const b64=u=>btoa(String.fromCharCode(...u)),unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function bkKey(pw,salt,it){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function bkEnc(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),it=600000;const k=await bkKey(pw,salt,it);const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj))));return {app:'GITLIB',v:2,enc:'AES-256-GCM',kdf:'PBKDF2-SHA256',it,salt:b64(salt),iv:b64(iv),ct:b64(ct)}}
+async function bkDec(o,pw){const k=await bkKey(pw,unb64(o.salt),o.it);try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},k,unb64(o.ct))))}catch(e){throw new Error('Wrong password or damaged file')}}
+function bkSheet(save){
+  openSheet(save?'Back up data':'Restore data','zip',`<div class="hint" style="margin:0 0 8px">${save?'The backup is encrypted with this password (AES-256-GCM). Tokens are never saved without it. If you forget the password the backup cannot be opened.':'Choose the .gitlib file, then type its password.'}</div><input class="in" id="bkpw" type="password" placeholder="Password (12+ characters)" autocomplete="off" spellcheck="false">${save?'<input class="in" id="bkpw2" type="password" placeholder="Repeat password" autocomplete="off" style="margin-top:8px">':''}<button class="btn blue big" style="margin-top:12px" id="bkgo">${ic(save?'down':'zip',16)}${save?'Encrypt & save':'Choose file & restore'}</button>`,b=>{
+    $('#bkgo',b).onclick=async()=>{
+      const pw=$('#bkpw',b).value;
+      if(pw.length<12)return toast('Password must be at least 12 characters','err');
+      if(save){
+        if(pw!==$('#bkpw2',b).value)return toast('Passwords do not match','err');
+        try{const d=new Date(),z=n=>String(n).padStart(2,'0');const nm='GITLIB-backup-'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+'.gitlib';
+          const plain={t:d.toISOString(),state:JSON.parse(JSON.stringify(S)),tokens:Object.fromEntries(S.accounts.map(a=>[a.id,a.token||'']))};
+          const out=Ab('saveText',nm,JSON.stringify(await bkEnc(plain,pw)));closeSheet();toast(out?'Encrypted backup saved: '+out:'Backup failed','ok')}catch(e){toast('Backup failed: '+redact(e.message),'err')}
+      }else{
+        closeSheet();
+        PICK_CB=async f=>{if(!f)return;try{const r=await fetch('/__file?u='+encodeURIComponent(f.uri));if(!r.ok)throw new Error('Cannot read the file');const o=JSON.parse(await r.text());if(!o||o.app!=='GITLIB'||o.v!==2||!o.ct)throw new Error('Not an encrypted GITLIB backup (old unencrypted backups are not accepted)');
+          const plain=await bkDec(o,pw);const st=plain.state;if(!st||!Array.isArray(st.accounts))throw new Error('Damaged backup');
+          st.accounts.forEach(a=>{const t=(plain.tokens||{})[a.id];if(t)Ab('vaultSet',a.id,t)});
+          localStorage.setItem('gd_prev',localStorage.getItem('gd')||'{}');localStorage.setItem('gd',JSON.stringify(st));toast('Backup restored','ok');setTimeout(()=>location.reload(),700)}catch(e){toast('Restore failed: '+redact(e.message),'err')}};
+        Ab('pickZip');
+      }
+    };
+  });
+}
+
+/* always ask before a link is opened in the browser */
+function confirmLink(url,fn){
+  let host='';try{host=new URL(url).host}catch(e){}
+  if(!/^https:\/\/(github\.com)\//.test(url))return toast('Blocked: not a GitHub link','err');
+  openSheet('Open this link?','key',`<div style="font-size:15px;font-weight:600;margin-bottom:6px">GITLIB wants to open GitHub in your browser</div><div class="hint" style="margin:0 0 6px">You will sign in and approve GITLIB on GitHub's own page. Check that the address starts with:</div><div class="in" style="font:13px var(--mono);word-break:break-all;-webkit-user-select:text;user-select:text">${esc(host)}</div><div class="hint" style="margin:8px 0 16px">${esc(url.length>90?url.slice(0,90)+'…':url)}</div><div class="row eq"><button class="btn big" id="cl-n">Cancel</button><button class="btn blue big" id="cl-y">Open link</button></div>`,b=>{$('#cl-n',b).onclick=closeSheet;$('#cl-y',b).onclick=()=>{closeSheet();setTimeout(fn,150)}});
+}
+
+/* Browser sign-in, like the GitHub "Authorize app" page: authorization code + PKCE, redirect to http://localhost:PORT/callback (Windows) */
+function oauthBrowser(){
+  const cid=OA_CLIENT();if(!cid)return toast('Set your OAuth Client ID first','err');
+  const label=OA_LABEL(),port=localStorage.gd_port||'8910';
+  confirmLink('https://github.com/login/oauth/authorize',()=>oauthBrowserGo(cid,label,port));
+}
+function oauthBrowserGo(cid,label,port){
+  const id=++OA_ID;
+  OA_CB[id]=async r=>{try{
+      const t=JSON.parse(r.text);if(!t.access_token)throw new Error(t.error_description||t.error||r.text||'Sign-in failed');
+      const {j}=await api('/user',{token:t.access_token,raw:true});
+      newAcct(j,t.access_token,'OAuth · '+(t.scope||''),label);closeSheet();toast('Connected as '+j.login,'ok');render()
+    }catch(e){const el=$('#oa');if(el)el.innerHTML='<div class="hint" style="color:var(--red,#f85149)">'+esc(redact(e.message))+'</div>'}};
+  openSheet('Connect with GitHub','key','<div id="oa"><div class="hint" style="text-align:center;margin:10px 0">Your browser opened the GitHub authorize page.<br>Approve GITLIB there, then come back.</div><div class="empty">Waiting for approval…</div></div>');
+  Ab('oauthBrowser',id,cid,'repo workflow','oauth_client_secret',port);
+}
+
+/* ---------- GitHub OAuth (Device Flow) ---------- */
+const OA_LABEL=()=>{const e=document.querySelector('#oa-name');return e?e.value:''};
+const OA_CLIENT=()=>(window.CFG&&CFG.clientId)||localStorage.gd_cid||'';
+let OA_ID=0;const OA_CB={};
+window.onOAuth=r=>{const f=OA_CB[r.id];if(f){delete OA_CB[r.id];f(r)}};
+const oaPost=(path,form)=>new Promise((res,rej)=>{const id=++OA_ID;OA_CB[id]=r=>{try{res(JSON.parse(r.text))}catch(e){rej(new Error(r.text||'Network error'))}};Ab('oauthPost',id,path,form)});
+let OA_STOP=false;
+function oauthSheet(){
+  const cid=OA_CLIENT();
+  if(!cid)return toast('Set your OAuth Client ID first','err');
+  OA_STOP=false;
+  openSheet('Connect with GitHub','key','<div id="oa"><div class="empty">Contacting GitHub…</div></div>',async b=>{
+    const el=$('#oa',b);
+    try{
+      const d=await oaPost('/login/device/code','client_id='+encodeURIComponent(cid)+'&scope='+encodeURIComponent('repo workflow'));
+      if(!d.device_code)throw new Error(d.error_description||d.error||'GitHub refused the request');
+      el.innerHTML='<div class="hint" style="margin:0 0 8px">1. Open the GitHub page and enter this code. 2. Approve GITLIB. Nothing is typed into this app.</div><div style="font:700 30px var(--mono);letter-spacing:4px;text-align:center;margin:14px 0;-webkit-user-select:text;user-select:text">'+esc(d.user_code)+'</div><button class="btn blue big" id="oa-open">'+ic('key',16)+'Open GitHub</button><div class="hint" id="oa-st" style="text-align:center;margin-top:10px">Waiting for approval…</div>';
+      $('#oa-open',b).onclick=()=>confirmLink(d.verification_uri,()=>Ab('openUrl',d.verification_uri));
+      let wait=(d.interval||5)*1000;const end=Date.now()+(d.expires_in||900)*1000;
+      while(!OA_STOP&&Date.now()<end){
+        await new Promise(r=>setTimeout(r,wait));if(OA_STOP)return;
+        const t=await oaPost('/login/oauth/access_token','client_id='+encodeURIComponent(cid)+'&device_code='+encodeURIComponent(d.device_code)+'&grant_type='+encodeURIComponent('urn:ietf:params:oauth:grant-type:device_code'));
+        if(t.access_token){
+          const token=t.access_token;const {j}=await api('/user',{token,raw:true});
+          newAcct(j,token,'OAuth · '+(t.scope||''),OA_LABEL());closeSheet();toast('Connected as '+j.login,'ok');render();return}
+        if(t.error==='slow_down')wait+=5000;
+        else if(t.error&&t.error!=='authorization_pending'){throw new Error(t.error_description||t.error)}
+      }
+      if(!OA_STOP)throw new Error('The code expired. Try again.');
+    }catch(e){if(el)el.innerHTML='<div class="hint" style="color:var(--red,#f85149)">'+esc(e.message)+'</div>'}
   });
 }
 
@@ -931,7 +1045,7 @@ const idle=()=>!(document.activeElement&&document.activeElement.matches('input,t
 const AC={repo:S.acRepo||(S.recents[0]?S.recents[0].owner+'/'+S.recents[0].repo:S.form.repo)||'',runs:[],rel:[],arts:[],seg:'releases',relPage:1,relMore:false,artPage:1,artMore:false,artTotal:0,probe:null,err:'',artErr:'',perm:{},loaded:false,key:''};
 const DL={},DLM={},HT={};let _hid=0;
 window.onHttp=o=>{const h=HT[o.id];if(h){delete HT[o.id];h(o)}};
-const nhttp=(url,accept)=>new Promise(res=>{const id=++_hid;HT[id]=res;Ab('httpText',id,url,tok(),accept||'')});
+const nhttp=(url,accept)=>new Promise(res=>{const id=++_hid;HT[id]=res;Ab('httpText',id,url,tokFor(repoOf(url)),accept||'')});
 function loadPerms(){try{AC.perm=JSON.parse(Ab('perms')||'{}')}catch(e){AC.perm={}}}
 window.onResumeApp=()=>{loadPerms();if(S.s.autoUpdate)checkUpdate();if(TAB==='library'&&!sheetOpen&&idle())render()};
 const stOf=r=>r.status==='completed'?(r.conclusion||'neutral'):r.status;
@@ -952,7 +1066,7 @@ function dlBox(key,url,name,accept){
   return `<span class="dlbox" data-key="${key}" style="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex:none;min-width:92px">${h}</span>`;
 }
 function updDl(key){const m=DLM[key];if(!m)return;document.querySelectorAll(`.dlbox[data-key="${key}"]`).forEach(el=>el.outerHTML=dlBox(key))}
-function startDl(key,url,name,accept,auto){DL[key]={pct:0,state:'run',auto};DLM[key]={url,name,accept};updDl(key);Ab('download',key,url,tok(),name,accept||'')}
+function startDl(key,url,name,accept,auto){DL[key]={pct:0,state:'run',auto};DLM[key]={url,name,accept};updDl(key);Ab('download',key,url,tokFor(repoOf(url)),name,accept||'')}
 window.onDl=(key,pct,state,uri,name)=>{
   DL[key]=Object.assign(DL[key]||{},{pct,state});if(uri)DL[key].uri=uri;updDl(key);
   if(key==='upd'){paintUpd();if(state==='done')doInstall();if(state==='fail')toast('Update download failed','err');return}
@@ -1144,7 +1258,7 @@ function profSheet(){
     $('#pf-web',b).onclick=()=>Ab('openUrl','https://github.com/'+A.login);
     b.querySelectorAll('.ri').forEach(x=>x.onclick=()=>{S.active=x.dataset.a;save();closeSheet();AC.key='';AC.loaded=false;render(true)});
     $('#pf-add',b).onclick=()=>{closeSheet();setTimeout(addAccountSheet,380)};
-    $('#pf-out',b).onclick=()=>{setTimeout(()=>confirmDel('account @'+A.login,'The token is removed from this device. Your GitHub account is not touched.',()=>{S.accounts=S.accounts.filter(a=>a.id!==A.id);S.active=S.accounts[0]?S.accounts[0].id:null;save();render(true)}),380);closeSheet()};
+    $('#pf-out',b).onclick=()=>{setTimeout(()=>confirmDel('account @'+A.login,'The token is removed from this device. Your GitHub account is not touched.',()=>{Ab('vaultDel',A.id);S.accounts=S.accounts.filter(a=>a.id!==A.id);S.active=S.accounts[0]?S.accounts[0].id:null;save();render(true)}),380);closeSheet()};
   });
 }
 
@@ -1159,7 +1273,7 @@ async function checkUpdate(manual){
   try{
     const rl=await api(`/repos/${UPDREPO()}/releases/latest`);
     const as=rl.assets||[];
-    const asset=PLAT==='android'?as.find(a=>/\.apk$/i.test(a.name)):(as.find(a=>/updater.*\.exe$/i.test(a.name))||as.find(a=>/setup.*\.exe$/i.test(a.name)));
+    const asset=PLAT==='android'?as.find(a=>/\.apk$/i.test(a.name)):as.find(a=>/setup.*\.exe$/i.test(a.name));
     if(asset&&newer(rl.tag_name,curVer())){UPD={ver:rl.tag_name.replace(/^v/i,''),notes:rl.body||'',asset,name:rl.name};showUpd();if(manual)updSheet()}
     else{UPD=null;hideUpd();if(manual)toast('You have the latest version ('+curVer()+')','ok')}
   }catch(e){if(manual)toast('Update check failed: '+e.message,'err')}
@@ -1252,7 +1366,7 @@ function mdx(t,raw){
 /* network */
 async function vwFetch(V,p,kind){
   const A=acct();
-  const r=await fetch('https://api.github.com'+gpath(V.full,p,V.branch),{headers:Object.assign({Accept:'application/vnd.github.raw+json'},A&&A.token?{Authorization:'Bearer '+A.token}:{})});
+  const r=await fetch('https://api.github.com'+gpath(V.full,p,V.branch),{headers:Object.assign({Accept:'application/vnd.github.raw+json'},tokFor(V.full)?{Authorization:'Bearer '+tokFor(V.full)}:{})});
   if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}
   return kind==='buf'?await r.arrayBuffer():await r.text();
 }
@@ -1504,7 +1618,7 @@ function bView(){
 }
 
 /* ---------- SETTINGS ---------- */
-const SETCATS=[['accounts','Accounts','user'],['push','Push defaults','sliders'],['notif','Notifications','bell'],['updates','Updates','refresh'],['layout','Layout','sliders'],['downloads','Downloads','down'],['backup','Backup','zip'],['about','About','info']];
+const SETCATS=[['accounts','Accounts','user'],['connect','GitHub connection','key'],['push','Push defaults','sliders'],['notif','Notifications','bell'],['updates','Updates','refresh'],['layout','Layout','sliders'],['downloads','Downloads','down'],['backup','Backup','zip'],['about','About','info']];
 let SETCAT='accounts';
 let DLDIR=(PLAT==='windows'&&Ab('getDlDir'))||'';
 window.onDlDir=p=>{DLDIR=p;if(TAB==='settings'&&idle())render()};
@@ -1516,9 +1630,22 @@ function vSettings(){
   const CATS=SETCATS.filter(c=>c[0]!=='downloads'||PLAT==='windows');
   if(!CATS.some(c=>c[0]===SETCAT))SETCAT='accounts';
   C.accounts=`<div class="card"><h3>${ic('user',15)}GitHub accounts</h3>
-   ${S.accounts.map(a=>`<div class="acc" style="padding:8px 0"><div class="av" style="background-image:url(${esc(a.avatar)})"></div><div class="who"><b>${esc(a.login)}</b><small>${esc(a.scopes||'token saved')}</small></div>${a.id===(acct()||{}).id?'<span class="badge g">active</span>':`<button class="btn sm" data-use="${a.id}">Use</button>`}<button class="btn sm danger" data-rm="${a.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No account yet.</div>'}
+   ${S.accounts.map(a=>`<div class="acc" style="padding:8px 0"><div class="av" style="background-image:url(${esc(a.avatar)})"></div><div class="who"><b>${esc(acctName(a))}</b><small>@${esc(a.login)} · ${esc(a.scopes||'token saved')}</small></div><button class="btn sm" data-rn="${a.id}">${ic('edit',14)}</button>${a.id===(acct()||{}).id?'<span class="badge g">active</span>':`<button class="btn sm" data-use="${a.id}">Use</button>`}<button class="btn sm danger" data-rm="${a.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No account yet.</div>'}
    <button class="btn blue big" style="margin-top:10px" id="addacc2">${ic('plus')}Add account</button>
-   <div class="hint">Use a classic token with the <b>repo</b> scope (plus <b>workflow</b> to push .github/workflows and <b>delete_repo</b> to delete repositories), or a fine-grained token with Contents, Actions, Workflows and Administration access.</div></div>${acct()?permCard():''}`;
+   <div class="hint">Use a classic token with the <b>repo</b> scope (plus <b>workflow</b> to push .github/workflows and <b>delete_repo</b> to delete repositories), or a fine-grained token with Contents, Actions, Workflows and Administration access.</div></div>${acct()?permCard():''}${repoTokCard()}`;
+  C.connect=`<div class="card"><h3>${ic('key',15)}Connect your GitHub account</h3>
+   <div class="hint" style="margin:0 0 10px">Sign in with GitHub OAuth. You approve GITLIB on GitHub's own authorize page. GITLIB never sees your password. Each sign-in becomes a separate token with its own name, and the token goes straight into ${PLAT==='windows'?'Windows DPAPI (encrypted for your Windows user only)':PLAT==='android'?'the Android Keystore':'secure storage'}.</div>
+   <div class="fld"><div class="lbl">Name for this token</div><input class="in" id="oa-name" placeholder="e.g. Work, Personal" maxlength="40" autocomplete="off"></div>
+   <div class="fld"><div class="lbl">OAuth App Client ID</div><input class="in" id="oa-cid" value="${esc(OA_CLIENT())}" placeholder="Ov23…" autocapitalize="off" spellcheck="false"></div>
+   ${(PLAT==='windows'||PLAT==='android')?`<div class="fld"><div class="lbl">Client Secret (stored encrypted, only used for browser sign-in)</div><input class="in" id="oa-sec" type="password" placeholder="${Ab('vaultGet','oauth_client_secret')?'●●●●●●●● saved':'paste the secret from your OAuth App'}" autocomplete="off" spellcheck="false"></div>
+   <div class="fld"><div class="lbl">Local callback port</div><input class="in" id="oa-port" value="${esc(localStorage.gd_port||'8910')}" inputmode="numeric" autocomplete="off"></div>
+   <button class="btn blue big" style="margin-top:12px" id="oa-br">${ic('key',16)}Sign in with GitHub (browser)</button>`:''}
+   <button class="btn ${(PLAT==='windows'||PLAT==='android')?'':'blue '}big" style="margin-top:8px" id="oa-go">${ic('key',16)}Sign in with a code (Device Flow)</button>
+   <div class="hint">Create the OAuth App at GitHub → Settings → Developer settings → OAuth Apps. On Windows and Android, browser sign-in works the same way: set the callback URL to <b>http://localhost:8910/callback</b> (same port as above). For code sign-in tick <b>Enable Device Flow</b>. Scopes requested: <b>repo</b> and <b>workflow</b> only. The secret is yours: it is never inside the app files.</div>
+   <div class="hint" style="margin-top:8px">To disconnect a token: Accounts tab → trash button (wipes it from the vault). Also remove the app in GitHub → Settings → Applications.</div></div>`;
+  C.connect+=`<div class="card"><h3>${ic('shield',15)}Token security</h3>
+   ${tog('secureScreen','Hide the app from screenshots and screen recording','Blocks screen capture, the recent-apps preview and remote screen sharing of this window')}
+   <div class="hint">What protects your tokens: encrypted vault (DPAPI / Keystore) · the page can only talk to GitHub (content security policy) · tokens never in plain storage, logs or toasts · backups encrypted with your password · updates are hash-checked and signature-checked before they run.</div></div>`;
   C.push=`<div class="card"><h3>${ic('sliders',15)}Push defaults</h3>
    ${txt('branch','Default branch','main')}${txt('message','Default commit message','Update from GITLIB')}${txt('ignore','Ignored names (comma separated)','node_modules,.git')}
    ${tog('stripRoot','Strip ZIP root folder','If everything is inside one folder in the ZIP, upload its contents')}
@@ -1534,7 +1661,8 @@ function vSettings(){
    ${PLAT==='android'?tog('autoApk','Auto-download build APK','After a push, wait for the GitHub build and save the APK to Downloads'):''}</div>`;
   C.updates=`<div class="card"><h3>${ic('refresh',15)}Updates</h3><div class="hint" style="margin:0 0 8px">Installed version: <b>${esc(curVer())}</b>${UPD?` · new: <b>${esc(UPD.ver)}</b>`:''}</div>
    ${tog('autoUpdate','Check for updates automatically','Looks for a newer release when the app opens')}
-   <button class="btn blue big" style="margin-top:12px" id="updchk">${ic('refresh',16)}${UPD?'See update '+esc(UPD.ver):'Check for updates'}</button></div>`;
+   <button class="btn blue big" style="margin-top:12px" id="updchk">${ic('refresh',16)}${UPD?'See update '+esc(UPD.ver):'Check for updates'}</button>
+   ${PLAT==='windows'?`<button class="btn big" style="margin-top:8px" id="openinst">${ic('folder',16)}Open install location</button>`:''}</div>`;
   C.layout=`<div class="card"><h3>${ic('sliders',15)}Layout</h3>
    ${isDesk()?`<div class="fld"><div class="lbl">Side bar (tabs and buttons) position</div>${segHtml('np',[['left','Left'],['right','Right'],['top','Top'],['bottom','Bottom']],S.s.navPos)}</div>
    <div class="fld"><div class="lbl">Settings list position</div>${segHtml('sp',[['left','Left'],['right','Right'],['top','Top']],S.s.setPos)}</div>
@@ -1547,18 +1675,38 @@ function vSettings(){
   C.backup=`<div class="card"><h3>${ic('zip',15)}Backup &amp; restore</h3>
    <div class="hint" style="margin:0 0 10px">Saves your accounts, settings and push history into one <b>.gitlib</b> file. Upload that file later (or on another device) to get everything back. The file contains your tokens, so keep it private.</div>
    <div class="bkgrid"><button class="bkb" id="bk-save">${ic('down',26)}<b>Back up data</b><small>Save a .gitlib file</small></button><button class="bkb" id="bk-load">${ic('zip',26)}<b>Restore data</b><small>Choose a .gitlib file</small></button></div></div>`;
-  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''} · by VisualC5 (LNTB017). Tokens are stored only on this device and sent only to api.github.com.</div>
+  C.about=`<div class="card"><h3>${ic('info',15)}About</h3><div class="hint">GITLIB ${esc(curVer())}${PLAT!=='web'?' · '+PLAT:''} · by VisualC5x. Tokens are encrypted in the system vault on this device and sent only to api.github.com.</div>
    <button class="btn danger big" style="margin-top:12px" id="wipe">${ic('trash',16)}Erase all app data</button></div>`;
   if(!isDesk())return CATS.map(c=>C[c[0]]).join('');
   return `<div class="setwrap span2"><div class="setnav">${CATS.map(c=>`<button data-sc="${c[0]}" class="${SETCAT===c[0]?'on':''}">${ic(c[2],17)}${c[1]}</button>`).join('')}</div><div class="setbody">${C[SETCAT]}</div></div>`;
 }
+function repoTokCard(){
+  const m=S.repoTok||{};
+  const rows=Object.keys(m).map(k=>{const a=S.accounts.find(x=>x.id===m[k]);return `<div class="acc" style="padding:8px 0"><div class="who"><b>${esc(k)}</b><small>${a?esc(acctName(a)):'token removed'}</small></div><button class="btn sm" data-rt-ch="${esc(k)}">${ic('edit',14)}</button><button class="btn sm danger" data-rt-rm="${esc(k)}">${ic('trash',14)}</button></div>`}).join('')||'<div class="hint">Every repository uses the active token.</div>';
+  return `<div class="card"><h3>${ic('repo',15)}Token per repository</h3><div class="hint" style="margin:0 0 6px">Pin a repository to a specific token. Pushes, builds, releases and downloads for that repo use it.</div>${rows}<button class="btn blue big" style="margin-top:10px" id="rt-add">${ic('plus')}Set a token for a repository</button></div>`;
+}
+function repoTokSheet(key){
+  if(!S.accounts.length)return toast('Add a token first','err');
+  openSheet('Token for a repository','key',`<div class="lbl">Repository</div><input class="in" id="rt-repo" value="${esc(key||'')}" placeholder="owner/repo" autocapitalize="off" spellcheck="false"><div class="lbl" style="margin-top:10px">Token</div><select class="in" id="rt-tok">${S.accounts.map(a=>`<option value="${a.id}" ${key&&S.repoTok[key]===a.id?'selected':''}>${esc(acctName(a))} (@${esc(a.login)})</option>`).join('')}</select><button class="btn blue big" style="margin-top:12px" id="rt-ok">${ic('check',16)}Save</button>`,b=>{
+    $('#rt-ok',b).onclick=()=>{const p=parseRepo($('#rt-repo',b).value);if(!p)return toast('Invalid repository','err');S.repoTok[(p.owner+'/'+p.repo).toLowerCase()]=$('#rt-tok',b).value;save();closeSheet();render()}});
+}
+function renameSheet(id){
+  const a=S.accounts.find(x=>x.id===id);if(!a)return;
+  openSheet('Rename token','edit',`<div class="lbl">Token name</div><input class="in" id="rn-v" value="${esc(acctName(a))}" maxlength="40" autocomplete="off"><button class="btn blue big" style="margin-top:12px" id="rn-ok">${ic('check',16)}Save</button>`,b=>{
+    $('#rn-ok',b).onclick=()=>{a.label=$('#rn-v',b).value.trim()||a.login;save();closeSheet();render()}});
+}
+
 function bSettings(){
   const v=$('#view'),q=s=>v.querySelector(s);
   v.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{SETCAT=b.dataset.sc;render()});
   const aa=q('#addacc2');if(aa)aa.onclick=addAccountSheet;
+  v.querySelectorAll('[data-rn]').forEach(b=>b.onclick=()=>renameSheet(b.dataset.rn));
+  const ra=q('#rt-add');if(ra)ra.onclick=()=>repoTokSheet('');
+  v.querySelectorAll('[data-rt-ch]').forEach(b=>b.onclick=()=>repoTokSheet(b.dataset.rtCh));
+  v.querySelectorAll('[data-rt-rm]').forEach(b=>b.onclick=()=>{delete S.repoTok[b.dataset.rtRm];save();render()});
   v.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{S.active=b.dataset.use;save();AC.key='';AC.loaded=false;render()});
-  v.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const a=S.accounts.find(x=>x.id===b.dataset.rm);confirmDel('account @'+a.login,'The token is removed from this device.',()=>{S.accounts=S.accounts.filter(x=>x.id!==a.id);if(S.active===a.id)S.active=S.accounts[0]?S.accounts[0].id:null;save();render()})});
-  v.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;if(!k)return;S.s[k]=!S.s[k];save();t.querySelector('.sw').classList.toggle('on',S.s[k]);applyTheme()});
+  v.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const a=S.accounts.find(x=>x.id===b.dataset.rm);confirmDel('account @'+a.login,'The token is removed from this device.',()=>{Ab('vaultDel',a.id);Object.keys(S.repoTok).forEach(k=>{if(S.repoTok[k]===a.id)delete S.repoTok[k]});S.accounts=S.accounts.filter(x=>x.id!==a.id);if(S.active===a.id)S.active=S.accounts[0]?S.accounts[0].id:null;save();render()})});
+  v.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;if(!k)return;S.s[k]=!S.s[k];save();if(k==='secureScreen')Ab('secure',!!S.s[k]);t.querySelector('.sw').classList.toggle('on',S.s[k]);applyTheme()});
   v.querySelectorAll('[data-s]').forEach(i=>i.oninput=()=>{const k=i.dataset.s;let val=i.value;if(i.type==='number'){val=Math.min(k==='concurrency'?8:9999,Math.max(1,+val||1))}S.s[k]=val;save()});
   bindSeg('np',x=>{S.s.navPos=x;save();applyTheme();render()});
   bindSeg('sp',x=>{S.s.setPos=x;save();applyTheme();render()});
@@ -1567,10 +1715,13 @@ function bSettings(){
   const dop=q('#dl-open');if(dop)dop.onclick=()=>Ab('openDlDir');
   const dr=q('#dl-reset');if(dr)dr.onclick=()=>Ab('setDlDir','');
   v.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>Ab(b.dataset.ask));
+  const oi=q('#openinst');if(oi)oi.onclick=()=>Ab('openInstallDir');
+  const og=q('#oa-go');if(og)og.onclick=()=>{const c=q('#oa-cid').value.trim();if(c)localStorage.gd_cid=c;oauthSheet()};
+  const ob=q('#oa-br');if(ob)ob.onclick=()=>{const c=q('#oa-cid').value.trim();if(c)localStorage.gd_cid=c;const sec=q('#oa-sec').value.trim();if(sec)Ab('vaultSet','oauth_client_secret',sec);const pt=(q('#oa-port').value||'8910').replace(/\D/g,'');localStorage.gd_port=pt||'8910';if(!Ab('vaultGet','oauth_client_secret'))return toast('Paste your OAuth App client secret first','err');oauthBrowser()};
   const uc=q('#updchk');if(uc)uc.onclick=()=>UPD?updSheet():checkUpdate(true);
-  const bs=q('#bk-save');if(bs)bs.onclick=()=>{try{const d=new Date(),z=n=>String(n).padStart(2,'0');const nm='GITLIB-backup-'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+'.gitlib';const out=Ab('saveText',nm,JSON.stringify({app:'GITLIB',v:1,time:d.toISOString(),data:localStorage.getItem('gd')||'{}'}));toast(out?'Backup saved: '+out:'Backup failed','ok')}catch(e){toast('Backup failed: '+e.message,'err')}};
-  const bl=q('#bk-load');if(bl)bl.onclick=()=>{PICK_CB=async f=>{if(!f)return;try{const r=await fetch('/__file?u='+encodeURIComponent(f.uri));if(!r.ok)throw new Error('Cannot read the file');const o=JSON.parse(await r.text());if(!o||o.app!=='GITLIB'||typeof o.data!=='string')throw new Error('This is not a GITLIB backup');JSON.parse(o.data);const prev=localStorage.getItem('gd');if(prev)localStorage.setItem('gd_prev',prev);localStorage.setItem('gd',o.data);toast('Backup restored','ok');setTimeout(()=>location.reload(),700)}catch(e){toast('Restore failed: '+e.message,'err')}};Ab('pickZip')};
-  const w=q('#wipe');if(w)w.onclick=()=>confirmDel('ALL app data','This removes every token, the push history and all settings from this device.',()=>{localStorage.removeItem('gd');location.reload()});
+  const bs=q('#bk-save');if(bs)bs.onclick=()=>bkSheet(true);
+  const bl=q('#bk-load');if(bl)bl.onclick=()=>bkSheet(false);
+  const w=q('#wipe');if(w)w.onclick=()=>confirmDel('ALL app data','This removes every token, the push history and all settings from this device.',()=>{Ab('vaultClear');localStorage.removeItem('gd');location.reload()});
 }
 
 /* run details + live logs */
