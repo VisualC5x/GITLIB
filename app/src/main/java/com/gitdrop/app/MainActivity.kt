@@ -49,6 +49,39 @@ class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private var notifId = 100
+    private var pageLoaded = false
+    private var pendingShare: String? = null
+
+    /** Files shared to GITLIB from the Android Share sheet: collect them and hand them to the push dialog. */
+    private fun handleShare(i: Intent?) {
+        if (i == null) return
+        if (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE) return
+        val uris = ArrayList<Uri>()
+        try {
+            if (i.action == Intent.ACTION_SEND) {
+                (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+            } else {
+                val l = if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                l?.let { uris.addAll(it) }
+            }
+            val cd = i.clipData
+            if (uris.isEmpty() && cd != null) for (k in 0 until cd.itemCount) cd.getItemAt(k).uri?.let { uris.add(it) }
+        } catch (_: Exception) {}
+        if (uris.isEmpty()) return
+        val arr = JSONArray()
+        for (u in uris) {
+            arr.put(JSONObject().put("path", u.toString()).put("name", queryName(u) ?: (u.lastPathSegment ?: "file")).put("dir", false))
+        }
+        val js = "(window.__shellQ=window.__shellQ||[]).push(" + JSONObject().put("items", arr) + ");window.onShellPush&&window.onShellPush()"
+        i.action = null   // do not handle the same share twice after a rotation
+        if (pageLoaded) runJs(js) else pendingShare = js
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+    }
 
     fun runJs(js: String) = runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(js, null) }
 
@@ -75,6 +108,11 @@ class MainActivity : Activity() {
             .build()
 
         web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                pageLoaded = true
+                pendingShare?.let { js -> pendingShare = null; view.evaluateJavascript(js, null) }
+            }
+
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 val u = req.url
                 if (u.host == "appassets.androidplatform.net" && u.path == "/__file") {
@@ -101,6 +139,7 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        handleShare(intent)
     }
 
     @Deprecated("Deprecated in Java")
@@ -312,6 +351,24 @@ class MainActivity : Activity() {
                 }
             }
             walk(root, "")
+            return arr.toString()
+        }
+
+        /** Files shared from other apps: one flat list (name, uri, size). Only the content URIs Android handed us are read. */
+        @JavascriptInterface
+        fun listItems(paths: String, ignore: String, keepRoot: Boolean): String {
+            val ig = ignore.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            val arr = JSONArray()
+            for (raw in paths.split("\n")) {
+                val p = raw.trim()
+                if (p.isEmpty() || !p.startsWith("content://")) continue
+                val u = Uri.parse(p)
+                val n = queryName(u) ?: (u.lastPathSegment ?: "file")
+                if (n in ig) continue
+                var size = 0L
+                try { contentResolver.query(u, null, null, null, null)?.use { c -> val k = c.getColumnIndex(OpenableColumns.SIZE); if (c.moveToFirst() && k >= 0) size = c.getLong(k) } } catch (_: Exception) {}
+                arr.put(JSONObject().put("path", n).put("uri", p).put("size", size))
+            }
             return arr.toString()
         }
 

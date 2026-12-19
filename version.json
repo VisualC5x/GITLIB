@@ -1,16 +1,17 @@
 {
-  "version": "2.7.1",
+  "version": "2.9.1",
   "added": [
-    "**MAIN UPDATE: GitHub OAuth sign-in** — sign in in your browser on GitHub's own authorize page, on Windows and Android (authorization code + PKCE), with an \"Open this link?\" question first",
-    "**MAIN UPDATE: Multi-account** — add as many GitHub accounts as you want and switch between them any time",
-    "**MAIN UPDATE: Multi-token** — unlimited tokens, each with its own custom name (rename any time), and a separate token for every repository",
-    "Device Flow sign-in (code) stays as a second option",
-    "Your OAuth client secret is saved encrypted in the vault only, never in the app files",
-    "Only github.com links can be opened by sign-in",
-    "Build log: separate buttons to copy the full log, only errors, or only warnings (Android and Windows)",
-    "Build log colors: green = OK, white = details, red = errors (with their whole stack trace), yellow = warnings, with a small icon where the type changes"
+    "**Right-click on empty space** in any folder or on the desktop: **Push with GITLIB** pushes that folder (also on drives). Files and folders keep the same entry (Windows 10 and 11)",
+    "**MAIN UPDATE: Android Share** \u2014 share one or many files (ZIP or any file) from any app, pick **GITLIB** in the Share sheet and push them to GitHub (Android)",
+    "**MAIN UPDATE: Explorer right-click** \u2014 select files and/or folders, right-click, **Push with GITLIB** (app icon). One dialog for the whole selection; single files work too (Windows)",
+    "**MAIN UPDATE: up to 10 pushes at the same time**, each with its own card, progress, log and Cancel; more wait in a queue. Two pushes to the same repo run one after the other so they never clash",
+    "**MAIN UPDATE: Open new Tab** on every account: a separate window that works only with that account's token (Windows)",
+    "**MAIN UPDATE: GitHub OAuth sign-in** \u2014 sign in in your browser on GitHub's own authorize page, on Windows and Android (authorization code + PKCE), with an \"Open this link?\" question first",
+    "**MAIN UPDATE: Multi-account** \u2014 add as many GitHub accounts as you want and switch between them any time",
+    "**MAIN UPDATE: Multi-token** \u2014 unlimited tokens, each with its own custom name (rename any time), and a separate token for every repository"
   ],
   "fixed": [
-    "Android build no longer fails with the keystore 'BadPaddingException' (empty signing secrets are now ignored and the password is checked before building)"
+    "Pushing only oversized files no longer says 'Already up to date'",
+    "'Remove deleted files' never deletes the rest of the repo when you push files picked in Explorer"
   ]
 }

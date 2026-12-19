@@ -524,11 +524,13 @@ const catLoad=(px,mini)=>`<span class="catld${mini?' mini':''}" style="--s:${px}
 const logo=()=>{const id='oc'+(++_lid);return `<svg viewBox="0 0 108 108" width="100%" height="100%"><defs><clipPath id="${id}"><path d="${OCTO}"/></clipPath></defs><circle cx="54" cy="54" r="54" fill="#000"/><g transform="translate(15.6 15.6) scale(3.2)"><g transform="rotate(-14 12 12)"><g clip-path="url(#${id})"><rect x="-3" y="-3" width="14.35" height="14.35" fill="#F25022"/><rect x="12.65" y="-3" width="14.35" height="14.35" fill="#7FBA00"/><rect x="-3" y="12.65" width="14.35" height="14.35" fill="#00A4EF"/><rect x="12.65" y="12.65" width="14.35" height="14.35" fill="#FFB900"/></g></g></g></svg>`};
 
 /* ---------- state ---------- */
+const QS=new URLSearchParams(location.search),WIN_ACCT=QS.get('acct')||'';
 const DEF={accounts:[],active:null,recents:[],form:{repo:'',branch:'',message:'',subdir:'',source:null},
  s:{branch:'main',message:'Update from GITLIB',ignore:'node_modules,.git,.gradle,build,.idea,.DS_Store',stripRoot:true,deleteRemoved:false,concurrency:4,notify:true,anim:true,keepAlive:true,autoCreate:false,privateRepo:true,maxMB:50,accent:'#388bfd',secureScreen:true,navPos:'left',setPos:'left',wcPos:'right',committerName:'',committerEmail:'',confirmPush:false,recentLimit:30,autoApk:true,autoUpdate:true}};
 let S;
 try{S=JSON.parse(localStorage.gd||'{}');S.s=Object.assign({},DEF.s,S.s||{});S.form=Object.assign({},DEF.form,S.form||{});S.accounts=S.accounts||[];S.recents=S.recents||[];if(S.active===undefined)S.active=null}
 catch(e){S=JSON.parse(JSON.stringify(DEF))}
+if(WIN_ACCT){S.active=WIN_ACCT;try{S.form=Object.assign({},DEF.form,JSON.parse(localStorage['gdf_'+WIN_ACCT]||'{}'))}catch(e){S.form=Object.assign({},DEF.form)}}
 /* Tokens live only in the OS vault (Windows DPAPI / Android Keystore).
    In memory an account has NO token field: "token" is a hidden getter that asks the vault each time,
    so it can never end up in localStorage, JSON, backups-by-accident, logs or the page state. */
@@ -544,24 +546,33 @@ function hide(a){
 function vaultLoad(){S.accounts.forEach(hide);return S.accounts.some(a=>a.id)}
 const save=()=>{try{
   S.accounts.forEach(hide);
-  localStorage.gd=JSON.stringify(S);
+  if(WIN_ACCT){
+    /* an account window shares accounts, settings and history with the main window, but keeps its own form and never changes the main window's active account */
+    const cur=JSON.parse(localStorage.gd||'{}');
+    cur.accounts=S.accounts;cur.s=S.s;cur.recents=S.recents;cur.repoTok=S.repoTok;
+    localStorage.gd=JSON.stringify(cur);localStorage['gdf_'+WIN_ACCT]=JSON.stringify(S.form);
+  }else{
+    const cur=JSON.parse(localStorage.gd||'{}');
+    localStorage.gd=JSON.stringify(Object.assign({},S,{repoTok:S.repoTok||cur.repoTok||{}}));
+  }
 }catch(e){}};
 if(vaultLoad())save();
 setTimeout(()=>Ab('secure',S.s.secureScreen!==false),0);
 /* a token must never appear in an error toast or log */
 const redact=t=>String(t==null?'':t).replace(/(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g,'[token hidden]');
 S.repoTok=(S.repoTok&&typeof S.repoTok==='object')?S.repoTok:{};
-const acct=()=>S.accounts.find(a=>a.id===S.active)||S.accounts[0]||null;
+const acct=()=>WIN_ACCT?(S.accounts.find(a=>a.id===WIN_ACCT)||null):(S.accounts.find(a=>a.id===S.active)||S.accounts[0]||null);
 /* every token has its own name; a repository can be pinned to a specific token */
 const repoOf=x=>{const m=String(x||'').match(/\/repos\/([^\/?#]+\/[^\/?#]+)/);return m?m[1]:''};
-const acctFor=full=>{const id=full&&S.repoTok[String(full).toLowerCase()];return (id&&S.accounts.find(a=>a.id===id))||acct()};
+const acctFor=full=>{if(WIN_ACCT)return acct();const id=full&&S.repoTok[String(full).toLowerCase()];return (id&&S.accounts.find(a=>a.id===id))||acct()};
 const tokFor=full=>{const a=acctFor(full);return (a&&a.token)||''};
 const acctName=a=>a?(a.label||a.login):'';
 function newAcct(j,token,scopes,label){
   const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   S.accounts.push({id,login:j.login,name:j.name,avatar:j.avatar_url,token,scopes,label:(label||'').trim()||j.login});
   S.active=id;save();return id}
-let TAB='push',LAST=null,RUN=null,PICK_CB=null,REPOS={},BR={};
+let TAB='push',PICK_CB=null,REPOS={},BR={};
+const MAXJOBS=10;let JOBS=[],JID=0,JOBVIEW=null;
 const TABS=[['push','Push','push'],['library','Library','box'],['manage','Repository','repo'],['activity','Activity','term'],['settings','Settings','gear']];
 
 function placeSide(){
@@ -584,13 +595,13 @@ let tt;
 function toast(m,k=''){const t=$('#toast');t.textContent=redact(m);t.className='on '+k;clearTimeout(tt);tt=setTimeout(()=>t.className='',2600)}
 
 /* ---------- sheet ---------- */
-let sheetOpen=false,OPENRUN=null,WATCH=null;
+let sheetOpen=false,OPENRUN=null,WATCH=null,SHELLOPEN=false;
 function openSheet(title,icon,html,after){
   $('#sh-hd').innerHTML=ic(icon,18)+esc(title)+`<button id="sh-x">${ic('x',20)}</button>`;
   $('#sh-bd').innerHTML=html;$('#sh-x').onclick=closeSheet;
   $('#shade').classList.add('on');$('#sheet').classList.add('on');sheetOpen=true;after&&after($('#sh-bd'));
 }
-function closeSheet(){OPENRUN=null;$('#shade').classList.remove('on');$('#sheet').classList.remove('on');sheetOpen=false}
+function closeSheet(){OPENRUN=null;JOBVIEW=null;if(SHELLOPEN){SHELLOPEN=false;setTimeout(afterShellClose,250)}$('#shade').classList.remove('on');$('#sheet').classList.remove('on');sheetOpen=false}
 $('#shade').onclick=closeSheet;
 window.onBack=()=>{if(sheetOpen){closeSheet();return true}if(TAB==='manage'&&VW){vwUp();return true}if(TAB!=='push'){go('push');return true}return false};
 
@@ -598,13 +609,14 @@ window.onBack=()=>{if(sheetOpen){closeSheet();return true}if(TAB==='manage'&&VW)
 async function api(path,o={}){
   const {method='GET',body,signal,token}=o;const t=token||tokFor(repoOf(path));
   for(let a=0;;a++){
-    let r;
-    try{r=await fetch(path.startsWith('http')?path:'https://api.github.com'+path,{method,signal,headers:Object.assign(t?{Authorization:'Bearer '+t}:{},{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+    let r,rel=null;
+    try{rel=await APIGATE.acquire(signal);r=await fetch(path.startsWith('http')?path:'https://api.github.com'+path,{method,signal,headers:Object.assign(t?{Authorization:'Bearer '+t}:{},{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
     catch(e){if(e.name==='AbortError')throw e;if(a<3){await sleep(900*(a+1));continue}throw new Error('Network error: '+e.message)}
+    finally{if(rel)rel()}
     if((r.status===403||r.status===429)&&a<4){
       const ra=r.headers.get('retry-after'),rem=r.headers.get('x-ratelimit-remaining');
       if(ra||rem==='0'){const w=ra?+ra*1000:Math.max(1000,(+r.headers.get('x-ratelimit-reset')*1000-Date.now()));
-        if(w<120000){L('warn','Rate limited, waiting '+Math.ceil(w/1000)+'s');await sleep(w+500);continue}}}
+        if(w<120000){(o.lg||L)('warn','Rate limited, waiting '+Math.ceil(w/1000)+'s');await sleep(w+500);continue}}}
     if(r.status>=500&&a<3){await sleep(1000*(a+1));continue}
     let j=null;try{j=await r.json()}catch(e){}
     if(!r.ok){const e=new Error((j&&j.message)||r.statusText);e.status=r.status;throw e}
@@ -626,11 +638,7 @@ function parseRepo(v){
 
 /* ---------- log ---------- */
 const TAGS={new:'NEW',rep:'REPLACED',del:'REMOVED',info:'INFO',warn:'WARN',err:'ERROR',ok:'DONE'};
-function L(tag,text,meta){
-  const e={t:clock(),tag,text,meta};
-  const run=RUN||LAST;if(run)run.logs.push(e);
-  const box=$('#log');if(box&&TAB==='activity'){const v=$('#view'),bot=v.scrollTop+v.clientHeight>=v.scrollHeight-80;if(box.querySelector('.empty'))box.innerHTML='';box.insertAdjacentHTML('beforeend',lineHtml(e));if(bot)v.scrollTop=v.scrollHeight;else if(['new','rep','del'].includes(e.tag)){JUMP++;showJump()}}
-}
+function L(tag,text,meta){const j=JOBS.find(isAct);if(j)JL(j,tag,text,meta)}
 let JUMP=0;
 function showJump(){const j=$('#jump');j.textContent='↓ '+JUMP+' new file'+(JUMP>1?'s':'');j.classList.add('on')}
 function hideJump(){JUMP=0;const j=$('#jump');if(j)j.classList.remove('on')}
@@ -646,9 +654,17 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-url]');if
 /* ---------- source collection ---------- */
 async function collect(src,signal){
   const ig=new Set(S.s.ignore.split(',').map(x=>x.trim()).filter(Boolean));
+  const mk=f=>({path:f.path,size:f.size,read:async()=>{const r=await fetch('/__file?u='+encodeURIComponent(f.uri),{signal});if(!r.ok)throw new Error('Cannot read '+f.path+'. Pick it again.');return new Uint8Array(await r.arrayBuffer())}});
   if(src.kind==='folder'){
     const list=JSON.parse(Ab('listTree',src.uri,[...ig].join(','))||'[]');
-    return list.map(f=>({path:f.path,size:f.size,read:async()=>{const r=await fetch('/__file?u='+encodeURIComponent(f.uri),{signal});if(!r.ok)throw new Error('Cannot read '+f.path);return new Uint8Array(await r.arrayBuffer())}}));
+    return list.map(mk);
+  }
+  if(src.kind==='items'){
+    /* files and folders picked together (right-click in Explorer): the host walks them, we only dedupe */
+    const list=JSON.parse(Ab('listItems',src.items.map(i=>i.path).join('\n'),[...ig].join(','),!!src.keepRoot)||'[]');
+    const seen=new Set(),out=[];let dups=0;
+    for(const f of list){if(seen.has(f.path)){dups++;continue}seen.add(f.path);out.push(mk(f))}
+    out.dups=dups;return out;
   }
   const res=await fetch('/__file?u='+encodeURIComponent(src.uri),{signal});
   if(!res.ok)throw new Error('Cannot read the zip. Pick it again.');
@@ -660,44 +676,127 @@ async function collect(src,signal){
     .filter(f=>f.path&&!f.path.split('/').some(s=>ig.has(s)));
 }
 
-/* ---------- push engine ---------- */
-function setProgress(){
-  if(!RUN)return;const p=RUN.total?Math.round(RUN.done/RUN.total*100):0;RUN.pct=p;
-  const bar=$('#pbar');if(bar)bar.style.width=p+'%';
-  const c=$('#pcount');if(c)c.textContent=`${RUN.done}/${RUN.total} files`;
-  ['n','r','d'].forEach(k=>{const el=$('#c-'+k);if(el)el.textContent=RUN[k]});
-  updStatus();
-  const now=Date.now();if(S.s.keepAlive&&!RUN.job.dry&&now-(RUN.lastP||0)>500){RUN.lastP=now;Ab('progress','Pushing to '+RUN.job.owner+'/'+RUN.job.repo,`${RUN.done}/${RUN.total} files · ${RUN.n} new · ${RUN.r} replaced`,p)}
+/* ---------- push engine: up to 10 pushes at the same time ---------- */
+const isAct=j=>j.state==='running'||j.state==='queued'||j.state==='waiting';
+const actJobs=()=>JOBS.filter(isAct);
+const STLBL={queued:'queued',waiting:'waiting',running:'running',ok:'pushed',nochange:'up to date',cancel:'cancelled',fail:'failed',preview:'preview'};
+function trimJobs(){let fin=JOBS.filter(j=>!isAct(j));if(fin.length>20){const drop=new Set(fin.slice(20));JOBS=JOBS.filter(j=>!drop.has(j))}}
+
+/* the log of one push lives with that push; the open log sheet follows it live */
+function JL(R,tag,text,meta){
+  const e={t:clock(),tag,text,meta};R.logs.push(e);
+  if(R.logs.length>4000)R.logs.splice(0,R.logs.length-4000);
+  if(JOBVIEW===R&&sheetOpen){const box=$('#jlog');if(box){if(box.querySelector('.empty'))box.innerHTML='';box.insertAdjacentHTML('beforeend',lineHtml(e));const bd=$('#sh-bd');if(bd&&bd.scrollTop+bd.clientHeight>=bd.scrollHeight-80)bd.scrollTop=bd.scrollHeight}}
 }
-window.cancelPush=()=>{if(!RUN&&WATCH){endWatch();toast('Stopped watching the build');return}if(RUN&&!RUN.committing){RUN.cancelled=true;RUN.ac.abort();toast('Cancelling…')}else if(RUN)toast('Finalizing commit, too late to cancel')};
+
+/* keep the phone/PC awake once while any real push is running */
+let KA_N=0,KA_ON=false;
+function keepSync(){
+  const want=S.s.keepAlive&&KA_N>0;
+  if(want&&!KA_ON){KA_ON=true;Ab('startKeepAlive','Pushing to GitHub','Preparing…')}
+  else if(!want&&KA_ON){KA_ON=false;if(WATCH&&S.s.keepAlive)Ab('startKeepAlive','Watching build of '+WATCH.o+'/'+WATCH.r,'Waiting for GitHub Actions…');else Ab('stopKeepAlive')}
+}
+let _aggT=0;
+function aggProgress(){
+  const now=Date.now();if(now-_aggT<500)return;_aggT=now;
+  const a=actJobs().filter(j=>!j.job.dry);if(!a.length||!S.s.keepAlive)return;
+  const tot=a.reduce((s,j)=>s+j.total,0),done=a.reduce((s,j)=>s+j.done,0),p=tot?Math.round(done/tot*100):0;
+  Ab('progress',a.length>1?'Pushing '+a.length+' repositories':'Pushing to '+a[0].job.owner+'/'+a[0].job.repo,done+'/'+tot+' files'+(a.length===1?` · ${a[0].n} new · ${a[0].r} replaced`:''),p);
+}
+function paintJob(R){
+  if(TAB!=='activity'||ACTSEG!=='cur')return;
+  const c=document.querySelector(`.jc[data-j="${R.id}"]`);if(!c)return;
+  const b=c.querySelector('[data-pb]');if(b)b.style.width=(isAct(R)?R.pct:100)+'%';
+  const pc=c.querySelector('[data-pc]');if(pc)pc.textContent=`${R.done}/${R.total} files`;
+  ['n','r','d'].forEach(k=>{const el=c.querySelector('[data-c="'+k+'"]');if(el)el.textContent=R[k]});
+}
+function setProgress(R){
+  R.pct=R.total?Math.round(R.done/R.total*100):0;
+  paintJob(R);updStatus();aggProgress();
+}
+/* something about a push changed (state, finished…): redraw what the person is looking at, never while typing */
+function refreshJobs(){
+  updStatus();renderNav();
+  if(TAB==='activity'&&ACTSEG==='cur')render();
+  else if(TAB==='push'){const h=$('#pjobs');if(h)h.innerHTML=pushHint()}
+}
+window.cancelPush=id=>{
+  const R=JOBS.find(j=>j.id==id);
+  if(!R){if(WATCH){endWatch();toast('Stopped watching the build')}return}
+  if(!isAct(R))return;
+  if(R.committing){toast('Finalizing commit, too late to cancel');return}
+  R.cancelled=true;R.ac.abort();toast('Cancelling…');
+};
+
+class Sem{
+  constructor(n){this.n=n;this.q=[]}
+  acquire(sg){return new Promise((res,rej)=>{
+    if(sg&&sg.aborted)return rej(abortErr());
+    const go=()=>{this.n--;let done=false;res(()=>{if(done)return;done=true;this.n++;const nx=this.q.shift();if(nx)nx()})};
+    if(this.n>0)return go();
+    this.q.push(go);
+    if(sg)sg.addEventListener('abort',()=>{const i=this.q.indexOf(go);if(i>=0){this.q.splice(i,1);rej(abortErr())}},{once:true});
+  })}
+}
+const abortErr=()=>Object.assign(new Error('Cancelled'),{name:'AbortError'});
+const SLOTS=new Sem(MAXJOBS),FILEGATE=new Sem(8),APIGATE=new Sem(20);
+/* two pushes to the same repository would fight over the branch, so the second waits for the first */
+const BL={};
+function lockRepo(key,sg){
+  return new Promise((res,rej)=>{
+    if(sg&&sg.aborted)return rej(abortErr());
+    const st=BL[key]||(BL[key]={held:false,q:[]});
+    const rel=()=>{const nx=st.q.shift();if(nx)nx();else{st.held=false;if(BL[key]===st)delete BL[key]}};
+    const go=()=>{st.held=true;let done=false;res(()=>{if(done)return;done=true;rel()})};
+    if(!st.held)return go();
+    st.q.push(go);
+    if(sg)sg.addEventListener('abort',()=>{const i=st.q.indexOf(go);if(i>=0){st.q.splice(i,1);rej(abortErr())}},{once:true});
+  });
+}
 
 async function runPush(job){
-  if(RUN){toast('A push is already running','err');return}
-  const A=acct();if(!A){toast('Add a GitHub token first','err');return}
+  const A=(job.acct&&S.accounts.find(a=>a.id===job.acct))||acctFor(job.owner+'/'+job.repo);
+  if(!A){toast('Add a GitHub token first','err');return}
+  const TK=A.token;if(!TK){toast('This account has no token. Add it again.','err');return}
   const ac=new AbortController(),sg=ac.signal;
-  RUN={job,ac,logs:[],n:0,r:0,d:0,done:0,total:0,pct:0,state:'running',start:Date.now(),changed:[]};
-  LAST=null;ACTSEG='cur';go('activity');updStatus();
-  if(S.s.keepAlive&&!job.dry)Ab('startKeepAlive','Pushing to '+job.owner+'/'+job.repo,'Preparing…');
+  const R={id:++JID,job,A:{id:A.id,login:A.login,name:acctName(A)},ac,logs:[],n:0,r:0,d:0,done:0,total:0,pct:0,state:'queued',start:Date.now(),changed:[]};
+  JOBS.unshift(R);trimJobs();
+  const L=(tag,text,meta)=>JL(R,tag,text,meta);
+  const ap=(p,o)=>api(p,Object.assign({token:TK,lg:L,signal:sg},o));
+  if(!job.dry){KA_N++;keepSync()}
+  ACTSEG='cur';go('activity');
   const {owner:o,repo:r}=job;let branch=job.branch,commitUrl='',msg=job.message||S.s.message;
   const MAX=S.s.maxMB*1048576;
+  let freeSlot=null,unlock=null;
   try{
+    if(SLOTS.n<=0)L('info','Waiting for a free place (up to '+MAXJOBS+' pushes run at the same time)');
+    freeSlot=await SLOTS.acquire(sg);
+    R.state='running';R.start=Date.now();refreshJobs();
     L('info','Reading source: '+job.source.name);
     let files=await collect(job.source,sg);
+    if(files.dups)L('warn',files.dups+' file(s) skipped because another selected item has the same name');
     const pre=(job.subdir||'').replace(/^\/+|\/+$/g,'');const P=pre?pre+'/':'';
     files.forEach(f=>f.rp=P+f.path);
     if(!files.length)throw new Error('No files found in the source');
-    RUN.total=files.length;L('info',`${files.length} files found, comparing with ${o}/${r}`);
+    R.total=files.length;L('info',`${files.length} file${files.length>1?'s':''} found, comparing with ${o}/${r}`);
+    setProgress(R);
+    if(!job.dry){
+      const lk=(o+'/'+r).toLowerCase();
+      if(BL[lk]&&BL[lk].held){R.state='waiting';refreshJobs();L('info','Waiting for another push to '+o+'/'+r+' to finish')}
+      unlock=await lockRepo(lk,sg);
+      if(R.state==='waiting'){R.state='running';refreshJobs()}
+    }
     let info,dryEmpty=false;
-    try{info=await api(`/repos/${o}/${r}`,{signal:sg})}
+    try{info=await ap(`/repos/${o}/${r}`)}
     catch(e){
       if(e.status===404&&job.dry){info={default_branch:S.s.branch};dryEmpty=true;L('info','Repository not found. Preview treats every file as new.')}
       else if(e.status===404&&S.s.autoCreate){L('info','Repository not found, creating '+o+'/'+r);
-        info=await api(o===A.login?'/user/repos':`/orgs/${o}/repos`,{method:'POST',body:{name:r,private:S.s.privateRepo},signal:sg});L('new','Repository created')}
+        info=await ap(o===A.login?'/user/repos':`/orgs/${o}/repos`,{method:'POST',body:{name:r,private:S.s.privateRepo}});L('new','Repository created')}
       else if(e.status===404)throw new Error('Repository not found, or the token has no access. Turn on "Create repo if missing" in Settings to create it.');
       else throw e}
     branch=branch||info.default_branch||S.s.branch;
     const refUrl=b=>`/repos/${o}/${r}/git/ref/heads/${encodeURI(b)}`;
-    const getRef=async b=>{try{return(await api(refUrl(b),{signal:sg})).object.sha}catch(e){if(e.status===404||e.status===409)return null;throw e}};
+    const getRef=async b=>{try{return(await ap(refUrl(b))).object.sha}catch(e){if(e.status===404||e.status===409)return null;throw e}};
     let head=await getRef(branch);
     const skipFirst=new Set();
     if(!head&&job.dry){dryEmpty=true}
@@ -705,81 +804,95 @@ async function runPush(job){
       const dh=await getRef(info.default_branch);
       if(!dh){
         const f=files[0];L('info','Repository is empty, creating the first commit');
+        if(f.size>MAX)throw new Error(f.rp+' is over the '+S.s.maxMB+' MB limit. Raise "Max file size" in Settings.');
         const d=await f.read();
-        const res=await api(`/repos/${o}/${r}/contents/${encodeURI(f.rp)}`,{method:'PUT',body:{message:msg,content:await toB64(d)},signal:sg});
-        head=res.commit.sha;skipFirst.add(f.rp);RUN.n++;RUN.done++;L('new',f.rp,{size:fmtSize(d.length)});
-        RUN.changed.push({t:'new',p:f.rp});
-        if(branch!==info.default_branch){await api(`/repos/${o}/${r}/git/refs`,{method:'POST',body:{ref:'refs/heads/'+branch,sha:head},signal:sg})}
+        if(d.length>MAX)throw new Error(f.rp+' is over the '+S.s.maxMB+' MB limit. Raise "Max file size" in Settings.');
+        const res=await ap(`/repos/${o}/${r}/contents/${encodeURI(f.rp)}`,{method:'PUT',body:{message:msg,content:await toB64(d)}});
+        head=res.commit.sha;skipFirst.add(f.rp);R.n++;R.done++;L('new',f.rp,{size:fmtSize(d.length)});
+        R.changed.push({t:'new',p:f.rp});setProgress(R);
+        if(branch!==info.default_branch){await ap(`/repos/${o}/${r}/git/refs`,{method:'POST',body:{ref:'refs/heads/'+branch,sha:head}})}
       }else{
         L('info',`Branch "${branch}" does not exist, creating it from ${info.default_branch}`);
-        await api(`/repos/${o}/${r}/git/refs`,{method:'POST',body:{ref:'refs/heads/'+branch,sha:dh},signal:sg});head=dh}
+        await ap(`/repos/${o}/${r}/git/refs`,{method:'POST',body:{ref:'refs/heads/'+branch,sha:dh}});head=dh}
     }
     let cm={tree:{sha:null}},ex=new Map();
     if(!dryEmpty){
-      cm=await api(`/repos/${o}/${r}/git/commits/${head}`,{signal:sg});
-      const tr=await api(`/repos/${o}/${r}/git/trees/${cm.tree.sha}?recursive=1`,{signal:sg});
+      cm=await ap(`/repos/${o}/${r}/git/commits/${head}`);
+      const tr=await ap(`/repos/${o}/${r}/git/trees/${cm.tree.sha}?recursive=1`);
       ex=new Map(tr.tree.filter(t=>t.type==='blob').map(t=>[t.path,t]));
       if(tr.truncated)L('warn','Repository is very large, comparison may be incomplete');
     }
-    const ents=[],seen=new Set();let idx=0,skipped=0;
+    const ents=[],seen=new Set();let idx=0,skipped=0,big=0;
     const worker=async()=>{
       while(idx<files.length){
         if(sg.aborted)return;
         const f=files[idx++];seen.add(f.rp);
         if(skipFirst.has(f.rp))continue;
+        const rel=await FILEGATE.acquire(sg);   /* few files in memory at once, even with 10 pushes */
         try{
+          if(f.size>MAX){big++;L('warn','Skipped (over size limit): '+f.rp+' ('+fmtSize(f.size)+')');continue}
           const d=await f.read();
-          if(d.length>MAX){L('warn','Skipped (over size limit): '+f.rp);continue}
+          if(d.length>MAX){big++;L('warn','Skipped (over size limit): '+f.rp+' ('+fmtSize(d.length)+')');continue}
           const sha=await blobSha(d),e=ex.get(f.rp);
           if(e&&e.sha===sha){skipped++;continue}
-          const res=job.dry?{sha}:await api(`/repos/${o}/${r}/git/blobs`,{method:'POST',body:{content:await toB64(d),encoding:'base64'},signal:sg});
+          const res=job.dry?{sha}:await ap(`/repos/${o}/${r}/git/blobs`,{method:'POST',body:{content:await toB64(d),encoding:'base64'}});
           ents.push({path:f.rp,mode:e?e.mode:'100644',type:'blob',sha:res.sha});
-          if(e){RUN.r++;RUN.changed.push({t:'rep',p:f.rp})}else{RUN.n++;RUN.changed.push({t:'new',p:f.rp})}
+          if(e){R.r++;R.changed.push({t:'rep',p:f.rp})}else{R.n++;R.changed.push({t:'new',p:f.rp})}
           L(e?'rep':'new',f.rp,{size:fmtSize(d.length)});
-        }finally{RUN.done++;setProgress()}
+        }finally{rel();R.done++;setProgress(R)}
       }
     };
     await Promise.all(Array.from({length:Math.max(1,S.s.concurrency)},()=>worker().catch(e=>{ac.abort();throw e})));
-    if(sg.aborted)throw Object.assign(new Error('Cancelled'),{name:'AbortError'});
+    if(sg.aborted)throw abortErr();
     if(S.s.deleteRemoved){
-      const ig=new Set(S.s.ignore.split(',').map(x=>x.trim()).filter(Boolean));
-      for(const[p,e]of ex){if((!P||p.startsWith(P))&&!seen.has(p)&&!p.split('/').some(s=>ig.has(s))){ents.push({path:p,mode:e.mode,type:'blob',sha:null});RUN.d++;RUN.changed.push({t:'del',p});L('del',p)}}
+      if(job.source.kind==='items')L('info','"Remove deleted files" is ignored for files picked in Explorer, so nothing else in the repo is touched.');
+      else{
+        const ig=new Set(S.s.ignore.split(',').map(x=>x.trim()).filter(Boolean));
+        for(const[p,e]of ex){if((!P||p.startsWith(P))&&!seen.has(p)&&!p.split('/').some(s=>ig.has(s))){ents.push({path:p,mode:e.mode,type:'blob',sha:null});R.d++;R.changed.push({t:'del',p});L('del',p)}}
+      }
     }
-    if(job.dry){L('info','Preview only. Nothing was uploaded. '+RUN.n+' new, '+RUN.r+' replaced'+(RUN.d?', '+RUN.d+' removed':'')+'.');if(!RUN.n&&!RUN.r&&!RUN.d)L('ok','Already up to date. Nothing would change.');return finish('preview')}
+    if(job.dry){L('info','Preview only. Nothing was uploaded. '+R.n+' new, '+R.r+' replaced'+(R.d?', '+R.d+' removed':'')+'.');if(!R.n&&!R.r&&!R.d)L('ok','Already up to date. Nothing would change.');return finish('preview')}
     if(!ents.length){
-      if(!RUN.n){L('ok','Already up to date. Nothing changed.');return finish('nochange')}
+      if(!R.n){
+        if(big&&!skipped)throw new Error(big+' file'+(big>1?'s are':' is')+' over the '+S.s.maxMB+' MB limit, so nothing was pushed. Raise "Max file size" in Settings.');
+        L('ok','Already up to date. Nothing changed.');return finish('nochange')}
       commitUrl=`https://github.com/${o}/${r}/tree/${encodeURI(branch)}`;L('ok','Repository created with initial commit',{url:commitUrl});return finish('ok')
     }
-    RUN.committing=true;setProgress();
+    R.committing=true;setProgress(R);
     L('info',`Writing commit (${ents.length} changes)`);
     let base=cm.tree.sha;
-    for(let i=0;i<ents.length;i+=300){base=(await api(`/repos/${o}/${r}/git/trees`,{method:'POST',body:{base_tree:base,tree:ents.slice(i,i+300)}})).sha}
+    for(let i=0;i<ents.length;i+=300){base=(await ap(`/repos/${o}/${r}/git/trees`,{method:'POST',body:{base_tree:base,tree:ents.slice(i,i+300)}})).sha}
     const body={message:msg,tree:base,parents:[head]};
     if(S.s.committerName&&S.s.committerEmail){body.author=body.committer={name:S.s.committerName,email:S.s.committerEmail}}
-    const c=await api(`/repos/${o}/${r}/git/commits`,{method:'POST',body});
-    await api(`/repos/${o}/${r}/git/refs/heads/${encodeURI(branch)}`,{method:'PATCH',body:{sha:c.sha}});
+    const c=await ap(`/repos/${o}/${r}/git/commits`,{method:'POST',body});
+    try{await ap(`/repos/${o}/${r}/git/refs/heads/${encodeURI(branch)}`,{method:'PATCH',body:{sha:c.sha}})}
+    catch(e){if(e.status===422)throw new Error('The branch changed on GitHub while pushing. Nothing was lost, push again.');throw e}
     commitUrl=`https://github.com/${o}/${r}/commit/${c.sha}`;
     L('ok',`Pushed to ${o}/${r}@${branch}`,{url:commitUrl});
     return finish('ok');
   }catch(e){
-    if(RUN.cancelled||e.name==='AbortError'){L('warn','Push cancelled. Nothing was committed.');return finish('cancel')}
+    if(R.cancelled||e.name==='AbortError'){L('warn','Push cancelled. Nothing was committed.');return finish('cancel')}
     L('err',e.message||String(e));return finish('fail',e.message)
+  }finally{
+    if(unlock)unlock();if(freeSlot)freeSlot();
   }
   function finish(state,err){
-    const R=RUN;R.state=state;R.end=Date.now();
-    if(state==='preview'){LAST=R;RUN=null;Ab('stopKeepAlive');toast('Preview ready','ok');updStatus();if(TAB==='activity'||TAB==='push')render(true);return}
-    const rec={id:Date.now(),t:Date.now(),owner:o,repo:r,branch:branch||job.branch||'',message:msg,subdir:job.subdir||'',source:job.source,status:state,n:R.n,r:R.r,d:R.d,url:commitUrl,err:err||'',files:R.changed.slice(0,200),account:A.id};
+    if(R.ended)return;R.ended=true;
+    R.state=state;R.end=Date.now();
+    if(!job.dry){KA_N=Math.max(0,KA_N-1)}
+    if(state==='preview'){keepSync();toast('Preview ready','ok');refreshJobs();return}
+    const rec={id:Date.now()+R.id,t:Date.now(),owner:o,repo:r,branch:branch||job.branch||'',message:msg,subdir:job.subdir||'',source:job.source,status:state,n:R.n,r:R.r,d:R.d,url:commitUrl,err:err||'',files:R.changed.slice(0,200),account:A.id};
     S.recents.unshift(rec);S.recents=S.recents.slice(0,S.s.recentLimit);save();
-    LAST=R;RUN=null;Ab('stopKeepAlive');
-    if(state==='ok'&&commitUrl.includes('/commit/')){startWatch(o,r,commitUrl.split('/commit/')[1])}
+    if(state==='ok'&&commitUrl.includes('/commit/')&&!WATCH){startWatch(o,r,commitUrl.split('/commit/')[1])}
+    keepSync();
     const summary=`${o}/${r} · ${R.n} new, ${R.r} replaced${R.d?', '+R.d+' removed':''}`;
     if(S.s.notify){
       if(state==='ok')Ab('notifyDone','Upload complete',summary);
       else if(state==='nochange')Ab('notifyDone','Already up to date',`${o}/${r} has no changes to push`);
-      else if(state==='fail')Ab('notifyDone','Push failed',err||'Unknown error');
+      else if(state==='fail')Ab('notifyDone','Push failed',`${o}/${r}: ${err||'Unknown error'}`);
     }
     toast(state==='ok'?'Upload complete':state==='nochange'?'Nothing changed':state==='cancel'?'Cancelled':'Push failed',state==='ok'||state==='nochange'?'ok':state==='fail'?'err':'');
-    updStatus();if(TAB==='activity'||TAB==='push')render(true);
+    refreshJobs();
   }
 }
 
@@ -787,11 +900,12 @@ async function runPush(job){
 function updStatus(){
   const A=acct(),f=S.form,p=parseRepo(f.repo);
   $('#st-l').innerHTML=`<span>${ic('branch',13)}${esc(f.branch||S.s.branch)}</span><span>${ic('user',13)}${A?esc(A.login):'no account'}</span>`;
-  $('#st-r').textContent=RUN?(RUN.committing?'committing…':`pushing ${RUN.pct}%`):LAST?({ok:'pushed',nochange:'up to date',cancel:'cancelled',fail:'failed',preview:'preview ready'})[LAST.state]:'idle';
+  const act=actJobs(),l0=JOBS[0];
+  $('#st-r').textContent=act.length?(act.length>1?`${act.length} pushes running`:act[0].state==='queued'?'queued':act[0].state==='waiting'?'waiting':act[0].committing?'committing…':`pushing ${act[0].pct}%`):l0?({ok:'pushed',nochange:'up to date',cancel:'cancelled',fail:'failed',preview:'preview ready'})[l0.state]||'idle':'idle';
   $('#ptitle').textContent=(TABS.find(t=>t[0]===TAB)||[])[1]||'';
 }
 function renderNav(){
-  const btn=(t,cls)=>`<button data-t="${t[0]}" class="${cls} ${TAB===t[0]?'on':''}">${ic(t[2],cls==='nv'?20:22)}<span>${t[1]}</span><i class="bd" style="${(t[0]==='activity'&&RUN)||(t[0]==='settings'&&typeof UPD!=='undefined'&&UPD)?'display:flex':''}">●</i></button>`;
+  const btn=(t,cls)=>`<button data-t="${t[0]}" class="${cls} ${TAB===t[0]?'on':''}">${ic(t[2],cls==='nv'?20:22)}<span>${t[1]}</span><i class="bd" style="${(t[0]==='activity'&&actJobs().length)||(t[0]==='settings'&&typeof UPD!=='undefined'&&UPD)?'display:flex':''}">●</i></button>`;
   $('#nav').innerHTML=TABS.map(t=>btn(t,'')).join('');
   $('#side-nav').innerHTML=TABS.map(t=>btn(t,'nv')).join('');
   document.querySelectorAll('#nav button,#side-nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
@@ -828,9 +942,10 @@ function vPush(){
     <div class="src"><button class="srcb ${src&&src.kind==='zip'?'on':''}" id="pzip">${ic('zip',30)}<b>ZIP file</b><small>Choose a .zip</small></button><button class="srcb ${src&&src.kind==='folder'?'on':''}" id="pdir">${ic('folder',30)}<b>Folder</b><small>Choose a folder</small></button></div>
     ${src?`<div class="picked">${ic(src.kind==='zip'?'zip':'folder',16)}<b>${esc(src.name)}</b><button id="clrsrc">${ic('x',16)}</button></div>`:`<div class="hint">Pick a ZIP or a whole folder. Only changed files get uploaded.</div>`}
   </div>
-  <div class="span2"><button class="btn big" id="prev" style="margin-bottom:10px" ${RUN?'disabled':''}>${ic('eye',18)}Preview changes</button>
-  <button class="btn pri big ${RUN?'':'shine'}" id="go" ${RUN?'disabled':''}>${ic('push',20)}${RUN?'Push running…':'Push to GitHub'}</button></div>`;
+  <div class="span2"><button class="btn big" id="prev" style="margin-bottom:10px">${ic('eye',18)}Preview changes</button>
+  <button class="btn pri big shine" id="go">${ic('push',20)}Push to GitHub</button><div class="hint" id="pjobs" style="text-align:center">${pushHint()}</div></div>`;
 }
+function pushHint(){const n=actJobs().length;return n?`${n} push${n>1?'es':''} running. You can start more (up to ${MAXJOBS} at the same time).`:`Up to ${MAXJOBS} pushes can run at the same time.`}
 function bPush(){
   const A=acct();if(!A){$('#addacc').onclick=()=>{go('settings');setTimeout(addAccountSheet,350)};return}
   const bind=(id,k)=>$(id).oninput=e=>{S.form[k]=e.target.value;save();if(k==='repo'||k==='branch')updStatus();if(k==='repo')brDebounce()};
@@ -860,37 +975,56 @@ async function loadBranches(){
   b.innerHTML=BR[key].map(n=>`<button class="chip ${S.form.branch===n?'on':''}" data-b="${esc(n)}">${esc(n)}</button>`).join('');
   b.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{S.form.branch=c.dataset.b;save();$('#f-branch').value=c.dataset.b;loadBranches();updStatus()});
 }
-async function repoSheet(cb){
-  const A=acct();
+async function repoSheet(cb,AA){
+  const A=AA||acct();
   openSheet('Your repositories','repo',`<input class="in" id="rq" placeholder="Search repositories"><div id="rl" style="margin-top:8px"><div class="empty">Loading…</div></div>`,async b=>{
     let list=REPOS[A.id];
-    try{if(!list){list=[];for(let pg=1;pg<=5;pg++){const r=await api(`/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member&page=${pg}`);list.push(...r);if(r.length<100)break}REPOS[A.id]=list}}catch(e){$('#rl').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
+    try{if(!list){list=[];for(let pg=1;pg<=5;pg++){const r=await api(`/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member&page=${pg}`,{token:A.token});list.push(...r);if(r.length<100)break}REPOS[A.id]=list}}catch(e){$('#rl').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
     const draw=q=>{const l=list.filter(r=>r.full_name.toLowerCase().includes(q.toLowerCase())).slice(0,80);
       $('#rl').innerHTML=l.length?l.map(r=>`<div class="ri" data-r="${esc(r.full_name)}" data-b="${esc(r.default_branch)}">${ic('repo',16)}<b>${esc(r.full_name)}</b>${r.private?'<span class="badge">private</span>':''}</div>`).join(''):'<div class="empty">No repositories found</div>';
       $('#rl').querySelectorAll('.ri').forEach(x=>x.onclick=()=>{if(cb){closeSheet();cb(x.dataset.r);return}S.form.repo=x.dataset.r;S.form.branch='';save();closeSheet();render()})};
     draw('');$('#rq').oninput=e=>draw(e.target.value);
   });
 }
+function openAcctWindow(id){const a=S.accounts.find(x=>x.id===id);if(!a)return;Ab('openWindow',a.id,'@'+a.login+(a.label&&a.label!==a.login?' · '+a.label:''))}
 function switchSheet(){
   openSheet('Switch account','user',S.accounts.map(a=>`<div class="ri" data-a="${a.id}"><div class="av" style="width:28px;height:28px;background-image:url(${esc(a.avatar)})"></div><b>${esc(a.login)}</b>${a.id===acct().id?'<span class="badge g">active</span>':''}</div>`).join('')+`<button class="btn big" style="margin-top:12px" id="na">${ic('plus')}Add account</button>`,b=>{
     b.querySelectorAll('.ri').forEach(x=>x.onclick=()=>{S.active=x.dataset.a;save();closeSheet();render()});$('#na',b).onclick=()=>{closeSheet();setTimeout(addAccountSheet,300)}});
 }
 
 /* ACTIVITY */
-function vCur(){
-  const R=RUN||LAST;
-  if(!R)return `<div class="empty">${ic('term',54)}<div>No push yet.<br>Start one from the Push tab.</div></div><div id="log" style="display:none"></div>`;
-  const st=R.state,pct=st==='running'?R.pct:100,cls=st==='ok'||st==='nochange'||st==='preview'?'done':st==='fail'||st==='cancel'?'fail':'';
-  return `<div class="card"><div class="top" style="display:flex;align-items:center;gap:8px"><b style="font:600 13.5px var(--mono);flex:1;overflow:hidden;text-overflow:ellipsis">${esc(R.job.owner)}/${esc(R.job.repo)}</b><span class="badge ${st==='ok'?'g':''}" id="pstate">${st==='running'?'running':st==='nochange'?'up to date':st}</span></div>
-   <div class="prog ${cls}"><i id="pbar" style="width:${pct}%"></i></div>
-   <div class="stats"><span class="tag new">NEW <span id="c-n">${R.n}</span></span><span class="tag rep">REPLACED <span id="c-r">${R.r}</span></span>${S.s.deleteRemoved?`<span class="tag del">REMOVED <span id="c-d">${R.d}</span></span>`:''}<span class="hint" id="pcount" style="margin:0 0 0 auto;align-self:center">${R.done}/${R.total} files</span></div>
-   ${st==='running'?`<button class="btn danger big" style="margin-top:12px" id="cancel">${ic('stop',16)}Cancel push</button>`:''}${st==='preview'&&(R.n+R.r+R.d)?`<div class="hint" style="margin-top:10px">These files will be uploaded. Nothing has been pushed yet.</div><button class="btn pri big" style="margin-top:8px" id="dopush">${ic('push',18)}Push these changes</button>`:''}</div>
-   <div id="log">${R.logs.map(lineHtml).join('')||'<div class="empty">Waiting…</div>'}</div>`;
+function jobCard(R){
+  const st=R.state,live=isAct(R),pct=live?R.pct:100;
+  const col={ok:'var(--green)',nochange:'var(--accent)',cancel:'var(--amber)',fail:'var(--red)',preview:'var(--accent)',running:'var(--accent)',queued:'var(--muted)',waiting:'var(--amber)'}[st];
+  const cls=st==='ok'||st==='nochange'||st==='preview'?'done':st==='fail'||st==='cancel'?'fail':'';
+  const j=R.job,who=R.A.name||R.A.login;
+  return `<div class="card rc jc" data-j="${R.id}" style="--c:${col}"><div class="top"><b>${esc(j.owner)}/${esc(j.repo)}</b><span class="badge ${st==='ok'?'g':''}" data-st>${STLBL[st]}</span></div>
+   <div class="m">${esc(j.source.name)} · ${esc(j.branch||'default branch')}${j.subdir?' / '+esc(j.subdir):''} · ${ic('user',12)} ${esc(who)}</div>
+   <div class="prog ${cls}"><i data-pb style="width:${pct}%"></i></div>
+   <div class="stats" style="margin-top:8px"><span class="tag new">NEW <span data-c="n">${R.n}</span></span><span class="tag rep">REPLACED <span data-c="r">${R.r}</span></span>${S.s.deleteRemoved&&j.source.kind!=='items'?`<span class="tag del">REMOVED <span data-c="d">${R.d}</span></span>`:''}<span class="hint" data-pc style="margin:0 0 0 auto;align-self:center">${R.done}/${R.total} files</span></div>
+   ${st==='fail'&&R.logs.length?`<div class="hint" style="margin-top:8px;color:var(--red)">${esc((R.logs.slice().reverse().find(x=>x.tag==='err')||{}).text||'')}</div>`:''}
+   <div class="acts"><button class="btn sm" data-jd="${R.id}">${ic('term',14)}Details</button>${live?`<button class="btn sm danger" data-jc="${R.id}">${ic('stop',14)}Cancel</button>`:''}${st==='preview'&&(R.n+R.r+R.d)?`<button class="btn blue sm" data-jp="${R.id}">${ic('push',14)}Push these changes</button>`:''}${!live?`<button class="btn sm" data-jx="${R.id}">${ic('x',14)}Dismiss</button>`:''}</div></div>`;
 }
-function bCur(){const c=$('#cancel');if(c)c.onclick=()=>window.cancelPush();const d=$('#dopush');if(d)d.onclick=()=>runPush(Object.assign({},LAST.job,{dry:false}))}
+function vCur(){
+  if(!JOBS.length)return `<div class="empty">${ic('term',54)}<div>No push yet.<br>Start one from the Push tab, or right-click files in Explorer.</div></div>`;
+  const act=actJobs(),run=act.filter(j=>j.state!=='queued').length,q=act.length-run,fin=JOBS.length-act.length;
+  return `<div class="row" style="align-items:center;margin-bottom:10px"><div class="hint" style="margin:0;flex:1">${act.length?`${run} running${q?' · '+q+' queued':''}`:'All pushes finished'}</div>${fin?`<button class="btn sm" id="clrjobs">${ic('trash',14)}Clear finished</button>`:''}</div>`+JOBS.map(jobCard).join('');
+}
+function bCur(){
+  const v=$('#view'),by=id=>JOBS.find(j=>String(j.id)===id);
+  v.querySelectorAll('[data-jd]').forEach(b=>b.onclick=()=>jobSheet(by(b.dataset.jd)));
+  v.querySelectorAll('[data-jc]').forEach(b=>b.onclick=()=>window.cancelPush(by(b.dataset.jc).id));
+  v.querySelectorAll('[data-jp]').forEach(b=>b.onclick=()=>{const R=by(b.dataset.jp);if(!R)return;JOBS=JOBS.filter(x=>x!==R);runPush(Object.assign({},R.job,{dry:false}))});
+  v.querySelectorAll('[data-jx]').forEach(b=>b.onclick=()=>{JOBS=JOBS.filter(x=>String(x.id)!==b.dataset.jx);render()});
+  const c=$('#clrjobs');if(c)c.onclick=()=>{JOBS=JOBS.filter(isAct);render()};
+}
+function jobSheet(R){
+  if(!R)return;
+  openSheet(R.job.owner+'/'+R.job.repo,'term',`<div class="hint" style="margin:0 0 8px">${esc(R.job.source.name)} · ${esc(R.A.name||R.A.login)} · ${STLBL[R.state]}</div><div id="jlog">${R.logs.map(lineHtml).join('')||'<div class="empty">Waiting…</div>'}</div>`,b=>{JOBVIEW=R;b.scrollTop=b.scrollHeight});
+}
 
 let ACTSEG='cur';
-function vActivity(){if(RUN)ACTSEG='cur';return segHtml('act',[['cur','Current'],['his','History']],ACTSEG)+(ACTSEG==='his'?vRecent():vCur())}
+function vActivity(){return segHtml('act',[['cur','Current'],['his','History']],ACTSEG)+(ACTSEG==='his'?vRecent():vCur())}
 function bActivity(){bindSeg('act',x=>{ACTSEG=x;render(true)});if(ACTSEG==='his')bRecent();else bCur()}
 /* RECENT */
 function vRecent(){
@@ -922,7 +1056,7 @@ function editSheet(r){
     const pk=f=>{PICK_CB=s=>{if(s){src=s;$('#e-src').textContent=s.name}};Ab(f)};
     $('#e-z',b).onclick=()=>pk('pickZip');$('#e-d',b).onclick=()=>pk('pickFolder');
     $('#e-go',b).onclick=()=>{const p=parseRepo($('#e-repo',b).value);if(!p)return toast('Invalid repository','err');
-      const job={owner:p.owner,repo:p.repo,branch:$('#e-br',b).value.trim(),message:$('#e-msg',b).value,subdir:$('#e-sub',b).value,source:src};closeSheet();runPush(job)};
+      const job={owner:p.owner,repo:p.repo,branch:$('#e-br',b).value.trim(),message:$('#e-msg',b).value,subdir:$('#e-sub',b).value,source:src,acct:r.account};closeSheet();runPush(job)};
   });
 }
 
@@ -939,6 +1073,87 @@ function addAccountSheet(){
       catch(e){toast(e.status===401?'Invalid token':e.message,'err')}};
   });
 }
+
+/* ---------- Explorer right-click: "Push with GITLIB" (files and folders, one or many) ---------- */
+let SHELLQ=[],SD=null;
+const isZipName=n=>/\.(zip|gitlib)$/i.test(n||'');
+window.onShellPush=()=>{
+  const q=window.__shellQ;while(q&&q.length)SHELLQ.push(q.shift());
+  pumpShell();
+};
+function pumpShell(){
+  if(!SHELLQ.length||SHELLOPEN)return;
+  const A=acct();
+  if(!A){SHELLQ=[];toast('Add a GitHub account first, then '+(Ab('platform')==='android'?'share again':'right-click again'),'err');go('settings');return}
+  const b=SHELLQ.shift(),items=((b&&b.items)||[]).filter(i=>i&&i.path);
+  if(!items.length)return pumpShell();
+  const single=items.length===1;
+  SD={items,acct:A.id,repo:S.form.repo||'',branch:S.form.branch||'',subdir:'',message:S.form.message||'',keepRoot:!single,extract:true};
+  const a2=acctFor(SD.repo);if(a2)SD.acct=a2.id;
+  shellSheet();
+}
+function readSD(){
+  if(!SD)return;
+  const g=id=>{const e=document.getElementById(id);return e?e.value:null};
+  const r=g('sd-repo');if(r!==null)SD.repo=r.trim();
+  const br=g('sd-br');if(br!==null)SD.branch=br.trim();
+  const su=g('sd-sub');if(su!==null)SD.subdir=su.trim();
+  const m=g('sd-msg');if(m!==null)SD.message=m;
+  if('sd-root' in T2&&document.querySelector('[data-t2="sd-root"]'))SD.keepRoot=tg2('sd-root');
+  if('sd-zip' in T2&&document.querySelector('[data-t2="sd-zip"]'))SD.extract=tg2('sd-zip');
+}
+function shellSheet(){
+  const it=SD.items,nf=it.filter(i=>!i.dir).length,nd=it.length-nf,single=it.length===1;
+  const sum=[nf?nf+' file'+(nf>1?'s':''):'',nd?nd+' folder'+(nd>1?'s':''):''].filter(Boolean).join(' · ');
+  const zip1=single&&!it[0].dir&&isZipName(it[0].name);
+  openSheet('Push with GITLIB','push',`
+   <div class="hint" style="margin:0 0 8px">${sum} ${Ab('platform')==='android'?'from Share':'from Explorer'}</div>
+   <div class="logbox" style="max-height:112px;margin:0 0 6px">${it.slice(0,40).map(i=>`<div>${ic(i.dir?'folder':'file',13)} ${esc(i.name)}</div>`).join('')}${it.length>40?`<div>… and ${it.length-40} more</div>`:''}</div>
+   ${(!WIN_ACCT&&S.accounts.length>1)?`<div class="lbl">Account</div><div class="chips" id="sd-acc" style="margin:0 0 6px">${S.accounts.map(a=>`<button class="chip ${a.id===SD.acct?'on':''}" data-a="${a.id}">${esc(acctName(a))}</button>`).join('')}</div>`:''}
+   <div class="lbl">GitHub link or owner/name</div>
+   <div class="row"><input class="in" id="sd-repo" placeholder="https://github.com/you/project" value="${esc(SD.repo)}" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" id="sd-browse">${ic('search',16)}</button></div>
+   <div class="lbl">${ic('branch',14)}Branch</div><input class="in" id="sd-br" placeholder="${esc(S.s.branch)}" value="${esc(SD.branch)}" autocapitalize="off" spellcheck="false">
+   <div class="lbl">Folder inside repo (optional)</div><input class="in" id="sd-sub" placeholder="leave empty for repo root" value="${esc(SD.subdir)}" autocapitalize="off" spellcheck="false">
+   <div class="lbl">Commit message</div><input class="in" id="sd-msg" placeholder="${esc(S.s.message)}" value="${esc(SD.message)}">
+   ${nd?tog2('sd-root','Keep the folder name in the repo','On: the folder is uploaded as a folder. Off: its content goes straight into the target.',SD.keepRoot):''}
+   ${zip1?tog2('sd-zip','Extract the ZIP','On: its content is uploaded. Off: the .zip file itself is uploaded.',SD.extract):''}
+   <div class="row eq" style="margin-top:14px"><button class="btn big" id="sd-prev">${ic('eye',18)}Preview</button><button class="btn pri big" id="sd-go">${ic('push',18)}Push now</button></div>`,b=>{
+    SHELLOPEN=true;bindTog2(b);
+    b.querySelectorAll('#sd-acc .chip').forEach(c=>c.onclick=()=>{readSD();SD.acct=c.dataset.a;shellSheet()});
+    $('#sd-browse',b).onclick=()=>{readSD();SD.reopen=true;const A=S.accounts.find(a=>a.id===SD.acct)||acct();repoSheet(n=>{SD.repo=n;SD.branch=''},A)};
+    $('#sd-prev',b).onclick=()=>sdStart(true);$('#sd-go',b).onclick=()=>sdStart(false);
+    const first=$('#sd-repo',b);if(first&&!first.value)first.focus();
+  });
+  SHELLOPEN=true;
+}
+function sdStart(dry){
+  readSD();
+  const p=parseRepo(SD.repo);if(!p)return toast('Enter a repo link or owner/name','err');
+  const it=SD.items,single=it.length===1;let source;
+  if(single&&it[0].dir&&!SD.keepRoot)source={kind:'folder',uri:it[0].path,name:it[0].name};
+  else if(single&&!it[0].dir&&isZipName(it[0].name)&&SD.extract)source={kind:'zip',uri:it[0].path,name:it[0].name};
+  else source={kind:'items',items:it.map(i=>({path:i.path,name:i.name,dir:!!i.dir})),keepRoot:!!SD.keepRoot,name:single?it[0].name:it.length+' items'};
+  const job={owner:p.owner,repo:p.repo,branch:SD.branch||p.branch||'',message:SD.message,subdir:SD.subdir,source,dry:!!dry,acct:SD.acct};
+  S.form.repo=SD.repo;S.form.branch=SD.branch;S.form.message=SD.message;save();
+  SD=null;closeSheet();runPush(job);
+}
+/* closeSheet hands control back here: reopen the dialog after the repo picker, or show the next batch */
+function afterShellClose(){if(SD&&SD.reopen){SD.reopen=false;shellSheet()}else{SD=null;pumpShell()}}
+
+/* the Windows host tells every window when accounts, settings or history changed in another window */
+function syncShared(){
+  try{
+    const o=JSON.parse(localStorage.gd||'{}');
+    if(Array.isArray(o.accounts)){S.accounts=o.accounts;S.accounts.forEach(hide)}
+    if(o.s)S.s=Object.assign({},DEF.s,o.s);
+    if(Array.isArray(o.recents))S.recents=o.recents;
+    if(o.repoTok&&typeof o.repoTok==='object')S.repoTok=o.repoTok;
+    if(WIN_ACCT&&!S.accounts.some(a=>a.id===WIN_ACCT)){Ab('win','close');return}
+    if(!WIN_ACCT&&S.active&&!S.accounts.some(a=>a.id===S.active))S.active=S.accounts[0]?S.accounts[0].id:null;
+  }catch(e){}
+}
+window.addEventListener('storage',e=>{if(e.key!=='gd')return;syncShared();if(!sheetOpen&&idle()&&(TAB==='settings'||TAB==='activity'))render()});
+window.addEventListener('focus',syncShared);
 
 /* ---------- encrypted backup ---------- */
 const b64=u=>btoa(String.fromCharCode(...u)),unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
@@ -1256,18 +1471,20 @@ function editRepoSheet(r){
 
 /* ---------- account / profile ---------- */
 function renderProf(){
-  const A=acct(),p=$('#prof');if(!p)return;p.className=RUN?'run':'';
+  const A=acct(),p=$('#prof');if(!p)return;p.className=actJobs().length?'run':'';
   p.innerHTML=A?`<div class="av" style="background-image:url(${esc(A.avatar)})"></div><span>${esc(A.name||A.login)}</span>`:`${ic('user',20)}<span>Sign in</span>`;
   p.onclick=profSheet;
 }
 function profSheet(){
   const A=acct();if(!A)return addAccountSheet();
-  const others=S.accounts.filter(a=>a.id!==A.id);
+  const others=WIN_ACCT?[]:S.accounts.filter(a=>a.id!==A.id);
   openSheet('Account','user',`<div class="acc" style="margin-bottom:14px"><div class="av" style="width:56px;height:56px;background-image:url(${esc(A.avatar)})"></div><div class="who"><b style="font-size:16px">${esc(A.name||A.login)}</b><small>@${esc(A.login)}</small></div><span class="badge g">active</span></div>
    <button class="btn big" id="pf-web" style="margin-bottom:8px">${ic('ext',16)}Open GitHub profile</button>
+   ${PLAT==='windows'?`<button class="btn big" id="pf-win" style="margin-bottom:8px">${ic('ext',16)}Open new Tab with this account</button>`:''}
    ${others.map(a=>`<div class="ri" data-a="${a.id}"><div class="av" style="width:28px;height:28px;background-image:url(${esc(a.avatar)})"></div><b>${esc(a.login)}</b><span class="badge">switch</span></div>`).join('')}
    <div class="row eq" style="margin-top:12px"><button class="btn" id="pf-add">${ic('plus',16)}Add account</button><button class="btn danger" id="pf-out">${ic('trash',16)}Remove</button></div>`,b=>{
     $('#pf-web',b).onclick=()=>Ab('openUrl','https://github.com/'+A.login);
+    const pw=$('#pf-win',b);if(pw)pw.onclick=()=>{closeSheet();openAcctWindow(A.id)};
     b.querySelectorAll('.ri').forEach(x=>x.onclick=()=>{S.active=x.dataset.a;save();closeSheet();AC.key='';AC.loaded=false;render(true)});
     $('#pf-add',b).onclick=()=>{closeSheet();setTimeout(addAccountSheet,380)};
     $('#pf-out',b).onclick=()=>{setTimeout(()=>confirmDel('account @'+A.login,'The token is removed from this device. Your GitHub account is not touched.',()=>{Ab('vaultDel',A.id);S.accounts=S.accounts.filter(a=>a.id!==A.id);S.active=S.accounts[0]?S.accounts[0].id:null;save();render(true)}),380);closeSheet()};
@@ -1642,7 +1859,7 @@ function vSettings(){
   const CATS=SETCATS.filter(c=>c[0]!=='downloads'||PLAT==='windows');
   if(!CATS.some(c=>c[0]===SETCAT))SETCAT='accounts';
   C.accounts=`<div class="card"><h3>${ic('user',15)}GitHub accounts</h3>
-   ${S.accounts.map(a=>`<div class="acc" style="padding:8px 0"><div class="av" style="background-image:url(${esc(a.avatar)})"></div><div class="who"><b>${esc(acctName(a))}</b><small>@${esc(a.login)} · ${esc(a.scopes||'token saved')}</small></div><button class="btn sm" data-rn="${a.id}">${ic('edit',14)}</button>${a.id===(acct()||{}).id?'<span class="badge g">active</span>':`<button class="btn sm" data-use="${a.id}">Use</button>`}<button class="btn sm danger" data-rm="${a.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No account yet.</div>'}
+   ${S.accounts.map(a=>`<div class="acc" style="padding:8px 0"><div class="av" style="background-image:url(${esc(a.avatar)})"></div><div class="who"><b>${esc(acctName(a))}</b><small>@${esc(a.login)} · ${esc(a.scopes||'token saved')}</small></div><button class="btn sm" data-rn="${a.id}">${ic('edit',14)}</button>${WIN_ACCT?(a.id===WIN_ACCT?'<span class="badge g">this window</span>':''):(a.id===(acct()||{}).id?'<span class="badge g">active</span>':`<button class="btn sm" data-use="${a.id}">Use</button>`)}${PLAT==='windows'?`<button class="btn sm" data-win="${a.id}" title="Opens a separate window that works only with this account">${ic('ext',14)}Open new Tab</button>`:''}<button class="btn sm danger" data-rm="${a.id}">${ic('trash',14)}</button></div>`).join('')||'<div class="hint">No account yet.</div>'}
    <button class="btn blue big" style="margin-top:10px" id="addacc2">${ic('plus')}Add account</button>
    <div class="hint">Use a classic token with the <b>repo</b> scope (plus <b>workflow</b> to push .github/workflows and <b>delete_repo</b> to delete repositories), or a fine-grained token with Contents, Actions, Workflows and Administration access.</div></div>${acct()?permCard():''}${repoTokCard()}`;
   C.connect=`<div class="card"><h3>${ic('key',15)}Connect your GitHub account</h3>
@@ -1667,6 +1884,8 @@ function vSettings(){
    ${tog('confirmPush','Ask before pushing','Show a confirmation sheet')}
    ${txt('concurrency','Parallel uploads (1-8)','4','number')}${txt('maxMB','Max file size (MB)','50','number')}${txt('recentLimit','History size','30','number')}</div>
    <div class="card"><h3>${ic('edit',15)}Commit author (optional)</h3>${txt('committerName','Name','Your name')}${txt('committerEmail','Email','you@example.com')}</div>`;
+  if(PLAT==='windows')C.push+=`<div class="card"><h3>${ic('push',15)}Explorer right-click menu</h3>
+   <div class="tg" id="shellmenu"><div class="tx"><b>Show "Push with GITLIB"</b><small>Select files or folders in Explorer, right-click one of them and push. On Windows 11 it is under "Show more options" (or press Shift+F10).</small></div><div class="sw ${Ab('shellMenuGet')==='0'?'':'on'}"></div></div></div>`;
   C.notif=`<div class="card"><h3>${ic('bell',15)}Notifications &amp; background</h3>
    ${tog('notify','Notifications','Notify when a push or build finishes')}
    ${PLAT==='android'?tog('keepAlive','Keep pushing in background','Runs until the app is fully closed'):''}
@@ -1712,10 +1931,12 @@ function bSettings(){
   const v=$('#view'),q=s=>v.querySelector(s);
   v.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{SETCAT=b.dataset.sc;render()});
   const aa=q('#addacc2');if(aa)aa.onclick=addAccountSheet;
+  const sm=q('#shellmenu');if(sm)sm.onclick=()=>{const sw=sm.querySelector('.sw'),on=!sw.classList.contains('on');Ab('shellMenuSet',on);sw.classList.toggle('on',on)};
   v.querySelectorAll('[data-rn]').forEach(b=>b.onclick=()=>renameSheet(b.dataset.rn));
   const ra=q('#rt-add');if(ra)ra.onclick=()=>repoTokSheet('');
   v.querySelectorAll('[data-rt-ch]').forEach(b=>b.onclick=()=>repoTokSheet(b.dataset.rtCh));
   v.querySelectorAll('[data-rt-rm]').forEach(b=>b.onclick=()=>{delete S.repoTok[b.dataset.rtRm];save();render()});
+  v.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>openAcctWindow(b.dataset.win));
   v.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{S.active=b.dataset.use;save();AC.key='';AC.loaded=false;render()});
   v.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const a=S.accounts.find(x=>x.id===b.dataset.rm);confirmDel('account @'+a.login,'The token is removed from this device.',()=>{Ab('vaultDel',a.id);Object.keys(S.repoTok).forEach(k=>{if(S.repoTok[k]===a.id)delete S.repoTok[k]});S.accounts=S.accounts.filter(x=>x.id!==a.id);if(S.active===a.id)S.active=S.accounts[0]?S.accounts[0].id:null;save();render()})});
   v.querySelectorAll('.tg').forEach(t=>t.onclick=()=>{const k=t.dataset.k;if(!k)return;S.s[k]=!S.s[k];save();if(k==='secureScreen')Ab('secure',!!S.s[k]);t.querySelector('.sw').classList.toggle('on',S.s[k]);applyTheme()});
@@ -1837,10 +2058,10 @@ async function showLog(O,jid){
 function startWatch(o,r,sha){
   if(!(PLAT==='android'&&S.s.autoApk)&&!S.s.notify)return;
   WATCH={o,r,sha,t0:Date.now(),seen:false};
-  if(S.s.keepAlive)Ab('startKeepAlive','Watching build of '+o+'/'+r,'Waiting for GitHub Actions…');
+  if(S.s.keepAlive&&!KA_ON)Ab('startKeepAlive','Watching build of '+o+'/'+r,'Waiting for GitHub Actions…');
   if(!AC.repo||TAB!=='library'){AC.repo=o+'/'+r;S.acRepo=AC.repo;save();AC.runs=[];AC.rel=[];AC.loaded=false}
 }
-function endWatch(){WATCH=null;Ab('stopKeepAlive')}
+function endWatch(){WATCH=null;if(!KA_ON)Ab('stopKeepAlive')}
 async function autoApk(p){
   try{const rel=await api(`/repos/${p.o}/${p.r}/releases?per_page=1`);AC.rel=rel.concat(AC.rel.slice(1));
     const a=rel[0]&&rel[0].assets.find(x=>/\.apk$/i.test(x.name));
@@ -1920,6 +2141,7 @@ if(PLAT==='windows'){
 $('#w-min').onclick=()=>Ab('win','min');$('#w-max').onclick=()=>Ab('win','max');$('#w-cl').onclick=()=>Ab('win','close');
 render();
 runSplash();
+setTimeout(()=>window.onShellPush&&window.onShellPush(),900);
 setTimeout(()=>{if(S.s.autoUpdate)checkUpdate()},3200);
 setInterval(()=>{if(S.s.autoUpdate)checkUpdate()},30*60000);
 </script>

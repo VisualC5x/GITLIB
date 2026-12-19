@@ -22,24 +22,212 @@ namespace GITLIB
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            var paths = new List<string>();
+            foreach (var a in args)
+            {
+                if (a.StartsWith("--")) continue;
+                try { if (File.Exists(a) || Directory.Exists(a)) paths.Add(Path.GetFullPath(a)); } catch { }
+            }
             bool created;
             using (var mtx = new Mutex(true, "GITLIB.SingleInstance", out created))
             {
-                if (!created)
-                {
-                    // Already running: bring the existing window to the front.
-                    IntPtr h = FindWindow(null, "GITLIB");
-                    if (h != IntPtr.Zero) { ShowWindow(h, 9); SetForegroundWindow(h); }
-                    return;
-                }
+                if (!created) { Ipc.Send(paths); return; }   // already running: hand the files over and leave
+                Ipc.StartServer();
                 try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
                 catch { try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { } }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm());
+                Application.Run(new AppCtx(paths));
             }
+        }
+    }
+
+    /// <summary>Talks between GITLIB processes: Explorer starts one process per selected file, they all pass their path to the running app.</summary>
+    static class Ipc
+    {
+        static readonly object L = new object();
+        static readonly List<KeyValuePair<string, List<string>>> early = new List<KeyValuePair<string, List<string>>>();
+        static string Name { get { return "GITLIB.ipc." + Process.GetCurrentProcess().SessionId + "." + Environment.UserName; } }
+
+        public static void Send(List<string> paths)
+        {
+            string msg = paths.Count > 0 ? "PUSH\n" + string.Join("\n", paths) : "SHOW";
+            var end = Environment.TickCount + 10000;
+            while (Environment.TickCount < end)
+            {
+                try
+                {
+                    using (var c = new System.IO.Pipes.NamedPipeClientStream(".", Name, System.IO.Pipes.PipeDirection.Out))
+                    {
+                        c.Connect(1500);
+                        var b = new UTF8Encoding(false).GetBytes(msg);
+                        c.Write(b, 0, b.Length); c.Flush();
+                        return;
+                    }
+                }
+                catch { Thread.Sleep(150); }
+            }
+        }
+
+        public static void StartServer()
+        {
+            new Thread(delegate ()
+            {
+                while (true)
+                {
+                    try
+                    {
+                        var ps = new System.IO.Pipes.PipeSecurity();
+                        ps.AddAccessRule(new System.IO.Pipes.PipeAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User, System.IO.Pipes.PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Allow));
+                        using (var s = new System.IO.Pipes.NamedPipeServerStream(Name, System.IO.Pipes.PipeDirection.In, 4, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.None, 0, 0, ps))
+                        {
+                            s.WaitForConnection();
+                            string txt;
+                            using (var r = new StreamReader(s, Encoding.UTF8)) txt = r.ReadToEnd();
+                            var lines = new List<string>(txt.Split('\n'));
+                            string cmd = lines.Count > 0 ? lines[0].Trim() : "";
+                            if (lines.Count > 0) lines.RemoveAt(0);
+                            var paths = new List<string>();
+                            foreach (var l in lines) { var x = l.Trim('\r'); if (x.Length > 0 && (File.Exists(x) || Directory.Exists(x))) paths.Add(x); }
+                            Dispatch(cmd, paths);
+                        }
+                    }
+                    catch { Thread.Sleep(200); }
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        static void Dispatch(string cmd, List<string> paths)
+        {
+            lock (L)
+            {
+                if (AppCtx.I == null) { early.Add(new KeyValuePair<string, List<string>>(cmd, paths)); return; }
+            }
+            AppCtx.I.Post(cmd, paths);
+        }
+
+        public static void Drain(AppCtx c)
+        {
+            lock (L) { foreach (var e in early) c.Post(e.Key, e.Value); early.Clear(); }
+        }
+    }
+
+    /// <summary>Owns every window. The app ends when the last window closes, and right-click pushes go to the main window.</summary>
+    class AppCtx : ApplicationContext
+    {
+        public static AppCtx I;
+        readonly List<MainForm> forms = new List<MainForm>();
+        readonly Control sync;
+        readonly List<string> pend = new List<string>();
+        readonly System.Windows.Forms.Timer debounce;
+        public MainForm Primary;
+
+        public AppCtx(List<string> initial)
+        {
+            sync = new Control(); var h = sync.Handle;
+            debounce = new System.Windows.Forms.Timer { Interval = 1000 };
+            debounce.Tick += delegate { debounce.Stop(); Flush(); };
+            Primary = Open(null, null);
+            lock (typeof(AppCtx)) { I = this; }
+            if (initial.Count > 0) Add(initial);
+            Ipc.Drain(this);
+            ThreadPool.QueueUserWorkItem(delegate { ShellMenu.Ensure(); });
+        }
+
+        public MainForm Open(string acct, string label)
+        {
+            var f = new MainForm(acct, label);
+            forms.Add(f);
+            f.FormClosed += delegate { forms.Remove(f); if (forms.Count == 0) ExitThread(); };
+            if (acct != null && Primary != null && !Primary.IsDisposed)
+            {
+                f.StartPosition = FormStartPosition.Manual;
+                var l = Primary.Location; int k = forms.Count - 1;
+                f.Location = new Point(Math.Max(0, l.X + 34 * k), Math.Max(0, l.Y + 34 * k));
+            }
+            f.Show();
+            return f;
+        }
+
+        public void OpenAccount(string acct, string label)
+        {
+            foreach (var f in forms) if (!f.IsDisposed && f.AcctId == acct) { f.Front(); return; }
+            Open(acct, label).Front();
+        }
+
+        MainForm Target()
+        {
+            if (Primary != null && !Primary.IsDisposed) return Primary;
+            foreach (var f in forms) if (!f.IsDisposed) { Primary = f; return f; }
+            Primary = Open(null, null); return Primary;
+        }
+
+        public void Post(string cmd, List<string> paths)
+        {
+            try { sync.BeginInvoke((Action)delegate { Handle(cmd, paths); }); } catch { }
+        }
+
+        void Handle(string cmd, List<string> paths)
+        {
+            if (cmd == "PUSH" && paths.Count > 0) Add(paths);
+            else Target().Front();
+        }
+
+        // Explorer sends one process per selected item: collect them until things go quiet, then open ONE dialog
+        void Add(List<string> p) { pend.AddRange(p); debounce.Stop(); debounce.Start(); }
+        void Flush()
+        {
+            var list = new List<string>(pend); pend.Clear();
+            if (list.Count > 0) Target().ShellPush(list);
+        }
+    }
+
+    /// <summary>The "Push with GITLIB" entry of the Explorer right-click menu (current user only, no admin needed).</summary>
+    public static class ShellMenu
+    {
+        const string Key = "GITLIB.Push";
+        static string Flag() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GITLIB", "noshell"); }
+        public static bool Enabled() { return !File.Exists(Flag()); }
+        public static void SetEnabled(bool on)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Flag()));
+                if (on) { if (File.Exists(Flag())) File.Delete(Flag()); Ensure(); } else { File.WriteAllText(Flag(), "1"); Remove(); }
+            }
+            catch { }
+        }
+        static void Put(Microsoft.Win32.RegistryKey k, string name, string val)
+        {
+            if (!string.Equals(k.GetValue(name) as string, val, StringComparison.Ordinal)) k.SetValue(name, val);
+        }
+        public static void Ensure()
+        {
+            try
+            {
+                if (!Enabled()) return;
+                string exe = Application.ExecutablePath;
+                foreach (var root in new[] { "*", "Directory", @"Directory\Background", "Drive" })
+                {
+                    string b = @"Software\Classes\" + root + @"\shell\" + Key;
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(b))
+                    {
+                        Put(k, null, "Push with GITLIB");
+                        Put(k, "Icon", "\"" + exe + "\",0");
+                        Put(k, "MultiSelectModel", "Player");
+                    }
+                    using (var c = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(b + @"\command"))
+                        Put(c, null, "\"" + exe + "\" --push \"" + (root.EndsWith("Background") ? "%V" : "%1") + "\"");
+                }
+            }
+            catch { }
+        }
+        public static void Remove()
+        {
+            foreach (var root in new[] { "*", "Directory", @"Directory\Background", "Drive" })
+                try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + root + @"\shell\" + Key, false); } catch { }
         }
     }
 
@@ -58,7 +246,7 @@ namespace GITLIB
         public static readonly System.Collections.Generic.List<string> Allowed = new System.Collections.Generic.List<string>();
         public static string AllowThen(string p) { Allow(p); return ""; }
         public static void Allow(string p) { if (!string.IsNullOrEmpty(p)) lock (Allowed) Allowed.Add(Path.GetFullPath(p)); }
-        static bool IsAllowed(string p)
+        public static bool IsAllowed(string p)
         {
             try
             {
@@ -129,9 +317,17 @@ namespace GITLIB
         const string HOST = "appassets.androidplatform.net";
         public readonly string AssetsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets");
 
-        public MainForm()
+        public readonly string AcctId;
+        readonly string baseTitle;
+        bool pageReady;
+        readonly List<string> pendingJs = new List<string>();
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+
+        public MainForm(string acct, string label)
         {
-            Text = "GITLIB";
+            AcctId = acct;
+            baseTitle = string.IsNullOrEmpty(label) ? "GITLIB" : "GITLIB · " + label;
+            Text = baseTitle;
             BackColor = Color.FromArgb(1, 4, 9);
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -276,7 +472,40 @@ namespace GITLIB
             });
         }
 
-        public void SetTitle(string t) { Do(delegate { Text = t; }); }
+        public void SetTitle(string t) { Do(delegate { Text = string.IsNullOrEmpty(t) ? baseTitle : baseTitle + " · " + t; }); }
+
+        public void Front()
+        {
+            Do(delegate
+            {
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Show(); Activate(); BringToFront();
+                try { SetForegroundWindow(Handle); } catch { }
+            });
+        }
+
+        /// <summary>Files and folders chosen in Explorer: allow reading them, then ask the page to open its push dialog.</summary>
+        public void ShellPush(List<string> paths)
+        {
+            var sb = new StringBuilder("{\"items\":["); bool first = true;
+            foreach (var p in paths)
+            {
+                bool dir = Directory.Exists(p);
+                if (!dir && !File.Exists(p)) continue;
+                Allow(p);
+                string n = Path.GetFileName(p.TrimEnd('\\')); if (n.Length == 0) n = p;
+                if (!first) sb.Append(','); first = false;
+                sb.Append("{\"path\":" + Bridge.Q(p) + ",\"name\":" + Bridge.Q(n) + ",\"dir\":" + (dir ? "true" : "false") + "}");
+            }
+            if (first) return;
+            string js = "(window.__shellQ=window.__shellQ||[]).push(" + sb + "]});window.onShellPush&&window.onShellPush()";
+            Do(delegate
+            {
+                if (pageReady && wv != null && wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync(js);
+                else pendingJs.Add(js);
+            });
+            Front();
+        }
 
         async System.Threading.Tasks.Task InitWeb()
         {
@@ -323,7 +552,13 @@ namespace GITLIB
             {
                 e.Handled = true; Bridge.OpenUrl(e.Uri);
             };
-            core.Navigate("https://" + HOST + "/index.html");
+            core.NavigationCompleted += delegate
+            {
+                pageReady = true;
+                foreach (var j in pendingJs) { try { core.ExecuteScriptAsync(j); } catch { } }
+                pendingJs.Clear();
+            };
+            core.Navigate("https://" + HOST + "/index.html" + (AcctId != null ? "?acct=" + Uri.EscapeDataString(AcctId) : ""));
         }
 
         static string Mime(string p)
@@ -393,7 +628,7 @@ namespace GITLIB
         /// <summary>Blocks screenshots, screen recording and remote screen sharing of this window (WDA_EXCLUDEFROMCAPTURE).</summary>
         public void secure(bool on) { f.Do(delegate { try { SetWindowDisplayAffinity(f.Handle, on ? 0x11u : 0u); } catch { } }); }
 
-        static string Q(string s)
+        internal static string Q(string s)
         {
             var sb = new StringBuilder("\"");
             foreach (char c in s ?? "")
@@ -530,13 +765,46 @@ namespace GITLIB
         }
 
         // ---------- keep-alive / notifications ----------
-        public void startKeepAlive(string title, string text) { f.SetTitle("GITLIB · " + title); }
+        // ---------- extra windows and the Explorer menu ----------
+        public void openWindow(string id, string label)
+        {
+            f.Do(delegate { if (AppCtx.I != null && !string.IsNullOrEmpty(id)) AppCtx.I.OpenAccount(id, label); });
+        }
+        public string shellMenuGet() { return ShellMenu.Enabled() ? "1" : "0"; }
+        public void shellMenuSet(bool on) { ShellMenu.SetEnabled(on); }
+
+        /// <summary>Files and folders picked together: one flat list. Only paths the person picked are read.</summary>
+        public string listItems(string paths, string ignore, bool keepRoot)
+        {
+            var ig = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var x in (ignore ?? "").Split(',')) { var t = x.Trim(); if (t.Length > 0) ig.Add(t); }
+            var sb = new StringBuilder("["); bool first = true;
+            foreach (var raw in (paths ?? "").Split('\n'))
+            {
+                string p = raw.Trim('\r');
+                if (p.Length == 0 || !MainForm.IsAllowed(p)) continue;
+                if (File.Exists(p))
+                {
+                    long size = 0; try { size = new FileInfo(p).Length; } catch { }
+                    if (!first) sb.Append(','); first = false;
+                    sb.Append("{\"path\":" + Q(Path.GetFileName(p)) + ",\"uri\":" + Q(p) + ",\"size\":" + size + "}");
+                }
+                else if (Directory.Exists(p))
+                {
+                    string nm = Path.GetFileName(p.TrimEnd('\\'));
+                    Walk(p, keepRoot && nm.Length > 0 ? nm + "/" : "", ig, sb, ref first);
+                }
+            }
+            return sb.Append("]").ToString();
+        }
+
+        public void startKeepAlive(string title, string text) { f.SetTitle(title); }
         public void progress(string title, string text, object pct)
         {
             int p = -1; try { p = Convert.ToInt32(pct); } catch { }
-            f.SetTitle(p >= 0 ? "GITLIB · " + p + "%" : "GITLIB · " + title);
+            f.SetTitle(p >= 0 ? p + "%" : title);
         }
-        public void stopKeepAlive() { f.SetTitle("GITLIB"); }
+        public void stopKeepAlive() { f.SetTitle(null); }
         public void notifyDone(string title, string text) { f.Balloon(title, text); }
 
         // ---------- network ----------

@@ -152,6 +152,32 @@ namespace GITLIBSetup
             try { Process.Start(new ProcessStartInfo("ie4uinit.exe", "-show") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
         }
 
+        /// <summary>Adds "Push with GITLIB" to the Explorer right-click menu (current user). The app also keeps it up to date by itself.</summary>
+        public static void RegisterShell(string exe)
+        {
+            try
+            {
+                if (File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GITLIB", "noshell"))) return;
+                foreach (var root in new[] { "*", "Directory", @"Directory\Background", "Drive" })
+                {
+                    string b = @"Software\Classes\" + root + @"\shell\GITLIB.Push";
+                    using (var k = Registry.CurrentUser.CreateSubKey(b))
+                    {
+                        k.SetValue("", "Push with GITLIB");
+                        k.SetValue("Icon", "\"" + exe + "\",0");
+                        k.SetValue("MultiSelectModel", "Player");
+                    }
+                    using (var c = Registry.CurrentUser.CreateSubKey(b + @"\command")) c.SetValue("", "\"" + exe + "\" --push \"" + (root.EndsWith("Background") ? "%V" : "%1") + "\"");
+                }
+            }
+            catch { }
+        }
+        public static void UnregisterShell()
+        {
+            foreach (var root in new[] { "*", "Directory", @"Directory\Background", "Drive" })
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + root + @"\shell\GITLIB.Push", false); } catch { }
+        }
+
         public static string StartMenuLnk()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk");
@@ -769,6 +795,7 @@ namespace GITLIBSetup
                 try { Core.MakeShortcut(Core.StartMenuLnk(), exe, dir); } catch { }
                 try { if (desk) Core.MakeShortcut(Core.DesktopLnk(), exe, dir); else if (File.Exists(Core.DesktopLnk())) File.Delete(Core.DesktopLnk()); } catch { }
                 Core.RefreshIcons();
+                Core.RegisterShell(exe);
 
                 Prog(96, "Registering the app…");
                 using (var k = Registry.CurrentUser.CreateSubKey(Core.UninstKey))
@@ -902,6 +929,7 @@ namespace GITLIBSetup
                 Prog(35, "Removing shortcuts…");
                 try { File.Delete(Core.StartMenuLnk()); } catch { }
                 try { File.Delete(Core.DesktopLnk()); } catch { }
+                Core.UnregisterShell();
                 Prog(55, "Removing files…");
                 string self = Application.ExecutablePath;
                 if (Directory.Exists(dir))
